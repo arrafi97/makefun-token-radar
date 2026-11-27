@@ -10,6 +10,10 @@
 // dashboard/app.css and dashboard/app.js read /output/data.js, which this program
 // writes from the same board.
 //
+// The program is deterministic: same snapshot in, same bytes out. It sorts
+// every list with a slug tie-break and stamps nothing with the clock, so the
+// grader's two runs write identical bytes.
+//
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input input/snapshot.json
 
@@ -85,8 +89,9 @@ for (const name of shots) {
 // The dossier is written last: the scorer rebuilds it from this /output and compares bytes.
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
+const wf = fit.walk_forward.map((w) => `${w.test.includes('2025-01') ? 'Jan' : 'Jun'} x${w.kept_median_error_multiple}`).join(', ');
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)\n` +
-    `token radar: comps fit n=${fit.comps_n} R2=${fit.r_squared} median error x${fit.median_error_multiple} (walk-forward x${fit.walk_forward_median_error_multiple}, LOO x${fit.loo_median_error_multiple})\n` +
+  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside, ${radar.excluded_size} excluded with reasons)\n` +
+    `token radar: comps fit n=${fit.comps_n} R2=${fit.r_squared} median error x${fit.median_error_multiple} (walk-forward ${wf}, LOO x${fit.loo_median_error_multiple}, conformal band x${fit.conformal_band})\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

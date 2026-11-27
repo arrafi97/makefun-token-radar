@@ -1,8 +1,8 @@
 /* Token Radar's page: a dark radar desk. One palette, one type scale, no framework. */
 :root {
-  --bg: #0b0f14; --panel: #111826; --panel2: #0e1520; --line: #223048; --line2: #2e425e;
-  --ink: #e8eef6; --muted: #93a5bb; --faint: #64748b; --green: #34d399; --red: #f87171;
-  --amber: #fbbf24; --cyan: #38bdf8; --violet: #a78bfa; --chip: #182238;
+  --bg: #0a0e13; --panel: #101724; --panel2: #0d141f; --line: #1f2c42; --line2: #2c3f5c;
+  --ink: #e9eff7; --muted: #94a6bc; --faint: #5f7089; --green: #2fd598; --red: #f87171;
+  --amber: #fbbf24; --cyan: #3ab8f5; --violet: #a78bfa; --chip: #17233a;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -12,20 +12,21 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--s
 a { color: var(--cyan); }
 .skip { position: absolute; left: -9999px; top: 0; background: var(--cyan); color: #04121f; padding: 8px 12px; z-index: 9; }
 .skip:focus { left: 8px; top: 8px; }
-.wrap { max-width: 1240px; margin: 0 auto; padding: 20px 20px 48px; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 20px 20px 48px; }
 header.mast { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; padding: 6px 0 14px; border-bottom: 1px solid var(--line); }
-h1 { font-size: 26px; line-height: 1.15; margin: 0; letter-spacing: -0.02em; }
+h1 { font-size: 27px; line-height: 1.15; margin: 0; letter-spacing: -0.02em; }
 h1 .dot { color: var(--green); }
-.sub { color: var(--muted); margin: 6px 0 0; max-width: 640px; font-size: 13px; }
+.sub { color: var(--muted); margin: 6px 0 0; max-width: 660px; font-size: 13px; }
 .sub b { color: var(--ink); font-weight: 600; }
 .meta { text-align: right; color: var(--muted); font-size: 12px; line-height: 1.7; font-family: var(--mono); }
 .meta b { color: var(--ink); }
-.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 16px 0; }
+.stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 16px 0; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
-.stat .v { font-size: 21px; font-weight: 700; margin-top: 3px; font-family: var(--mono); }
+.stat .v { font-size: 20px; font-weight: 700; margin-top: 3px; font-family: var(--mono); }
 .stat .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .stat .v.green { color: var(--green); }
+.stat .v.amber { color: var(--amber); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
 .toolbar input[type="search"], .toolbar select { background: var(--panel); color: var(--ink); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
 .toolbar input[type="search"] { min-width: 220px; flex: 1 1 220px; }
@@ -40,14 +41,15 @@ table.board { width: 100%; border-collapse: collapse; background: var(--panel); 
 .board th:hover { color: var(--ink); }
 .board td.num, .board th.num { text-align: right; font-family: var(--mono); font-size: 13px; }
 .board tbody tr { cursor: pointer; }
-.board tbody tr:hover, .board tbody tr.sel { background: #16233a; }
+.board tbody tr:hover, .board tbody tr.sel { background: #152238; }
 .board .name { font-weight: 650; white-space: normal; min-width: 170px; }
 .board .slug { color: var(--faint); font-size: 11px; font-family: var(--mono); font-weight: 400; }
 .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; background: var(--chip); color: var(--muted); border: 1px solid var(--line); }
 .pill.watch { background: #3b2f10; color: var(--amber); border-color: #6b5316; }
 .up { color: var(--green); } .down { color: var(--red); }
-.oddsbar { display: inline-block; width: 54px; height: 6px; background: #1c2940; border-radius: 3px; vertical-align: middle; margin-right: 6px; }
+.oddsbar { display: inline-block; width: 54px; height: 6px; background: #1b2940; border-radius: 3px; vertical-align: middle; margin-right: 6px; }
 .oddsbar i { display: block; height: 100%; border-radius: 3px; background: var(--cyan); }
+.range { color: var(--faint); font-size: 11px; display: block; }
 .detail { background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; }
 .detail h2 { margin: 0 0 2px; font-size: 21px; }
 .detail .crumbs { color: var(--muted); font-size: 12px; font-family: var(--mono); margin-bottom: 12px; }
@@ -58,14 +60,17 @@ table.board { width: 100%; border-collapse: collapse; background: var(--panel); 
 .kv .cell { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .kv .k { font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
 .kv .v { font-family: var(--mono); font-size: 16px; font-weight: 700; margin-top: 3px; }
+.kv .v small { font-size: 11px; color: var(--muted); font-weight: 400; }
 ol.plan { margin: 0; padding-left: 20px; }
 ol.plan li { margin: 9px 0; }
 ol.plan .cost { color: var(--muted); font-size: 12.5px; }
-.verdict { background: #10231a; border: 1px solid #1d4a32; border-radius: 8px; padding: 11px 13px; margin-top: 12px; font-size: 13.5px; }
+.verdict { background: #0f231a; border: 1px solid #1d4a32; border-radius: 8px; padding: 11px 13px; margin-top: 12px; font-size: 13.5px; }
 .verdict b { color: var(--green); }
+.verdict.neg { background: #2a1414; border-color: #5a2222; }
+.verdict.neg b { color: var(--red); }
 .method { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
 .method h2 { margin: 0 0 8px; font-size: 19px; }
-.method p { color: var(--muted); max-width: 860px; }
+.method p { color: var(--muted); max-width: 880px; }
 .method p b, .method li b { color: var(--ink); }
 .method table { border-collapse: collapse; margin: 10px 0; }
 .method th, .method td { border: 1px solid var(--line); padding: 6px 10px; font-size: 13px; text-align: left; }

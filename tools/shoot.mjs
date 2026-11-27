@@ -2,6 +2,8 @@
 // scene in headless Chromium, wait for the render flag, and save it as a JPEG.
 // Gate: each <= 512 KiB, long side <= 1440, short side >= 800. Also checks the
 // detail view's farm plan matches board.json, so page and data agree.
+// Quality is tuned so each shot lands near 300-350 KiB: big enough to read,
+// small enough that three of them stay well inside the 1.5 MiB dossier cap.
 import { createReadStream, existsSync } from 'node:fs';
 import { readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -15,11 +17,7 @@ const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript
 
 const board = JSON.parse(readFileSync(join(OUT, 'board.json'), 'utf8'));
 const top = board.rows[0];
-const watchCount = board.rows.filter((r) => {
-  const wl = JSON.parse(readFileSync(join(ROOT, 'input/snapshot.json'), 'utf8')).watchlist;
-  return wl.includes(r.slug);
-}).length;
-console.log(`top row: ${top.name} (${top.slug}), watchlist rows: ${watchCount}`);
+console.log(`top row: ${top.name} (${top.slug}), rows: ${board.rows.length}`);
 
 const server = createServer((req, res) => {
   const path = join(OUT, decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'dashboard/index.html');
@@ -50,7 +48,7 @@ try {
     await page.waitForFunction(() => window.__radarReady === true, null, { timeout: 15000 });
     await page.waitForTimeout(200);
     const path = join(SHOTS, scene.name);
-    await page.screenshot({ path, type: 'jpeg', quality: 82 });
+    await page.screenshot({ path, type: 'jpeg', quality: 88 });
     const size = statSync(path).size;
     console.log(`${scene.name}: ${(size / 1024).toFixed(1)} KiB ${size <= 524288 ? 'OK' : 'TOO BIG'}`);
     if (scene.name.startsWith('2-')) {

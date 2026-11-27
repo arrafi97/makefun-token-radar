@@ -1,4 +1,4 @@
-# Token Radar — pre-token protocols ranked by implied launch value
+# Token Radar — every pre-token protocol, ranked by implied launch value
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![rank](https://make.fun/badge/token-radar-01/arrafi97/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
@@ -8,11 +8,11 @@ Entry for the make.fun bounty [Build the best token launch radar](https://make.f
 
 ## What it does
 
-- **Comps-fitted value, not a flat multiple.** Each implied value starts from a log-log curve of market cap on TVL, fitted by least squares over the live-token protocols in the snapshot itself, with a shrunk intercept shift per category (lenders priced against lenders, not against DEXes). Growth (7-day TVL change) and maturity (days listed with no token) adjust the fitted value; the result is clamped to 1%–200% of the protocol's own TVL.
-- **Tested held-out, and honest about the error.** The dashboard reports the fit's R², the median error multiple in-sample, walk-forward (fit before June 2025, test after) and leave-one-out. A median error of a few times is stated on the page, not hidden — that is why every row also shows token odds and expected value.
+- **All 758 protocols accounted for.** 198 rankable pre-token protocols on the board (the whole 40-protocol watchlist plus every other pre-token protocol that passes the same no-wrapped, no-staked, no-bridge rule), 416 live-token protocols set aside in their own view, and 144 pre-token protocols excluded with a reason each. Nothing in the snapshot is silently dropped.
+- **Comps-fitted value, every term tested held-out.** Each implied value starts from a log-log curve of market cap on TVL, fitted by least squares over the live-token protocols in the snapshot itself, plus a per-category intercept shift fitted by ridge regression. Each candidate term is kept only if it improves both walk-forward tests (fit before January 2025 and before June 2025, test after); growth and age have no fitted effect, so they enter only as bounded, stated priors. The dashboard reports the walk-forward and leave-one-out errors honestly — including the tests the kept model does not win.
+- **Conformal intervals, not single promises.** Every row carries an 80% range from the model's leave-one-out residuals, so the true value lands inside it about four times in five. The farm verdict is netted at the range's low end.
 - **Token odds from the peers' record.** Each protocol's odds are its category's token rate in the snapshot, shrunk toward the global rate and discounted by age without a token (a stated assumption, labelled on the page).
-- **Costed farm plans.** Six steps per protocol — action, capital, gas and time — derived from the protocol's own category, chains, TVL and age. The verdict is dollars per hour if a farmer captured 0.1% of the implied value, with the 0.1% labelled as an assumption you can redo.
-- **The whole watchlist, plus early finds.** 40 watchlist protocols (≥ $50M TVL, no token) plus the 138 largest pre-token protocols below the floor that pass the same no-wrapped, no-staked, no-bridge rule as the watchlist — 178 rows. Live-token protocols are kept apart in their own view as the market's own values, never mixed into the ranked board.
+- **Farm plans costed per chain.** Six steps per protocol — action, capital, gas and time — derived from the protocol's own category, chains, TVL and age, with gas costed at a stated per-transaction estimate for that protocol's own chain (Ethereum $8.00, Base $0.08, Solana $0.01, unlisted chains $0.50). The verdict is dollars per hour if a farmer captured 0.1% of the low-end expected value, with the 0.1% labelled as an assumption you can redo. A plan whose gas alone exceeds the low-end capture says so.
 
 ## Run it
 
@@ -20,7 +20,7 @@ Node 22.18 or later, no dependencies:
 
     mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input input/snapshot.json
 
-That writes `out/board.json` (178 rows), `out/data.js` (the dashboard's data), `out/dashboard/` (the static page), `out/screenshots/` (the three screenshots) and `out/dossier.json` (the summary the judge reads).
+That writes `out/board.json` (198 rows), `out/data.js` (the dashboard's data), `out/dashboard/` (the static page), `out/screenshots/` (the three screenshots) and `out/dossier.json` (the summary the judge reads). The program is deterministic: the same snapshot in gives the same bytes out.
 
 Open the dashboard with any static server, for example from `out/`:
 
@@ -32,11 +32,10 @@ The page renders with no network: every byte it shows is in `data.js`.
 ## Files
 
 - `main.ts` — the program: reads `/input/snapshot.json`, writes the board, the data and the dossier.
-- `lib/model.ts` — the model: comps fit, held-out tests, token odds, farm plans, board builder.
+- `lib/model.ts` — the model: comps fit, held-out tests, conformal intervals, token odds, per-chain farm plans, board builder.
 - `vendor/makefun-board.ts` — the kit's dossier library, byte for byte.
 - `dashboard/` — the static page (`index.html`, `app.css`, `app.js`).
 - `screenshots/` — the board, a protocol detail view and a filtered view.
-- `input/snapshot.json` — the sealed snapshot the kit ships (758 protocols, 14 Nov 2026).
 
 ## Integrity
 
