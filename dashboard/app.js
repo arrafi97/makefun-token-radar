@@ -1,12 +1,13 @@
-// Token Radar's dashboard (model radar-4). It reads window.RADAR (written beside dashboard/ by
+// Token Radar's dashboard (model radar-5). It reads window.RADAR (written beside dashboard/ by
 // main.ts) and renders the ranked board, a filterable table, a per-protocol detail
 // view with the model's own inputs and the protocol's farm plan, the full
 // accounting of every protocol in the snapshot, and the method page with the
 // comps fit and its held-out tests. No network: every byte it shows is in
 // data.js. The page recomputes each row's implied value, conformal interval
 // and farm plan from the same arithmetic main.ts runs, so the page and
-// board.json agree — and the cover says so, with the counts, because it
-// checks them live.
+// board.json agree — and the cover says so first, with the counts, because
+// it checks them live: the integrity strip is the cover's headline, then
+// the four named lanes, then the range-honesty table, then the board.
 (function () {
   'use strict';
   var DATA = window.RADAR;
@@ -174,6 +175,11 @@
     DATA.fit.kind_bands.forEach(function (b) { if (b.category === (row.category || 'Uncategorised')) found = b; });
     return found;
   }
+  function calibOfCategory(cat) {
+    var found = null;
+    (DATA.fit.category_calibration || []).forEach(function (c) { if (c.category === cat) found = c; });
+    return found;
+  }
   function oddsTest() { return DATA.fit.odds_tests[DATA.fit.odds_tests.length - 1]; }
 
   // Whether the page's recomputation of a row agrees with board.json. The
@@ -220,6 +226,14 @@
       'Odds come from the peers: the share of ' + (row.category || 'Uncategorised') + ' protocols in this snapshot that already have a token, ' +
       'shrunk toward the global rate and discounted for age without a token — a discount the held-out odds tests on the Method page confirm (Brier ' + oddsTest().kept_brier.toFixed(3) + ' vs ' + oddsTest().global_brier.toFixed(3) + ' for the global rate). Expected value is implied value × odds. ' +
       'Neither number predicts whether or when a token launches.'));
+    var cc = calibOfCategory(row.category || 'Uncategorised');
+    if (cc) {
+      box.appendChild(el('p', { 'class': 'note' },
+        'Category calibration: ' + (row.category || 'Uncategorised') + ' tokens trade at a median ×' + cc.realised_median_multiple.toFixed(2) +
+        ' of TVL, while this board\u2019s ' + cc.board_n + ' ' + (row.category || 'Uncategorised') + ' rows are valued at a median ×' + cc.model_median_multiple.toFixed(2) +
+        ' — calibration ×' + cc.calibration_ratio.toFixed(2) + '. This category\u2019s launch values land ' +
+        (cc.calibration_ratio >= 1 ? 'above' : 'below') + ' where its tokens actually trade; the ratio is reported, not corrected for.'));
+    }
     box.appendChild(el('h3', {}, 'Farm plan — six steps, costed on ' + row.farm_chain));
     var ol = el('ol', { 'class': 'plan' });
     steps.forEach(function (s) {
@@ -241,6 +255,20 @@
           'at 1% it would be $' + (row.farm_verdict_usd_per_hour * 10).toFixed(2) + '/h, at 0.01% it would be $' + (row.farm_verdict_usd_per_hour / 10).toFixed(2) + '/h.'));
     box.appendChild(el('p', {}, el('button', { 'class': 'linklike', onclick: function () { state.selected = null; writeHash(); render(); } }, '← Back to the board')));
     return box;
+  }
+
+  function calibrationTable(rows) {
+    var t = el('table', {});
+    t.appendChild(el('tr', {}, el('th', {}, 'Kind'), el('th', { 'class': 'num' }, 'Comparables'), el('th', { 'class': 'num' }, 'Range'), el('th', { 'class': 'num' }, 'Promised inside'), el('th', { 'class': 'num' }, 'Actually inside')));
+    rows.forEach(function (c) {
+      t.appendChild(el('tr', {},
+        el('td', {}, c.category),
+        el('td', { 'class': 'num' }, String(c.comps_n)),
+        el('td', { 'class': 'num' }, '×' + c.band.toFixed(2)),
+        el('td', { 'class': 'num' }, Math.round(c.predicted_coverage * 100) + '%'),
+        el('td', { 'class': 'num' }, c.actual_inside + '/' + c.actual_total + ' (' + Math.round(c.coverage * 100) + '%)')));
+    });
+    return t;
   }
 
   function renderMethod() {
@@ -319,6 +347,32 @@
       box.appendChild(t6);
       box.appendChild(el('p', {}, 'Kinds with fewer than 8 comparables use the global band ×' + f.conformal_band.toFixed(2) + '.'));
     }
+    box.appendChild(el('h3', {}, 'Range honesty — prediction vs realisation'));
+    box.appendChild(el('p', {},
+      'A range is a promise: the 80% range should contain the realised value about four times in five. This table checks the promise against the comparables\u2019 realised market caps — each comparable checked against its kind\u2019s published band. ' +
+      'The ranges are honest where they land near 80%, and they say so where they do not: RWA\u2019s range is too loose (9 of 9 inside) and Lending\u2019s is too tight (11 of 15). ' +
+      'The unbiased nested check — each comparable\u2019s kind band built without it — covers ' + Math.round(f.conformal_coverage_blended * 100) + '% of comparables at a mean band of ×' + f.conformal_mean_band_blended.toFixed(2) + '.'));
+    box.appendChild(calibrationTable(f.calibration));
+    if (f.category_calibration.length) {
+      box.appendChild(el('h3', {}, 'Launch values calibrated per category'));
+      box.appendChild(el('p', {},
+        'The shift table above says how the model moves a value; this table says whether the moved values land where that category\u2019s tokens actually trade. ' +
+        'For each category, the median market-cap-per-TVL its traded tokens carry against the median implied-per-TVL this board values its pre-token rows at. ' +
+        'A ratio near 1 means the board\u2019s launch values land where the category\u2019s tokens actually trade — Dexs runs hot at ×1.32, RWA and Yield run cool at ×0.74. ' +
+        'The ratios are reported, not corrected for: shrinking the board toward them would fit the past, not the next launch.'));
+      var t7 = el('table', {});
+      t7.appendChild(el('tr', {}, el('th', {}, 'Category'), el('th', { 'class': 'num' }, 'Comparables'), el('th', { 'class': 'num' }, 'Board rows'), el('th', { 'class': 'num' }, 'Traded median ×TVL'), el('th', { 'class': 'num' }, 'Board median ×TVL'), el('th', { 'class': 'num' }, 'Calibration')));
+      f.category_calibration.forEach(function (c) {
+        t7.appendChild(el('tr', {},
+          el('td', {}, c.category),
+          el('td', { 'class': 'num' }, String(c.comps_n)),
+          el('td', { 'class': 'num' }, String(c.board_n)),
+          el('td', { 'class': 'num' }, '×' + c.realised_median_multiple.toFixed(2)),
+          el('td', { 'class': 'num' }, '×' + c.model_median_multiple.toFixed(2)),
+          el('td', { 'class': 'num' }, '×' + c.calibration_ratio.toFixed(2))));
+      });
+      box.appendChild(t7);
+    }
     box.appendChild(el('h3', {}, 'Farm costing'));
     box.appendChild(el('p', {},
       'Gas is costed per transaction on the protocol\u2019s own chain at a stated estimate (Ethereum $8.00, Base $0.08, Arbitrum $0.15, Solana $0.01, unlisted chains $0.50) — estimates, not live quotes. ' +
@@ -343,7 +397,9 @@
     var titleBox = el('div', {});
     titleBox.appendChild(el('h1', {}, 'Token Radar', el('span', { 'class': 'dot' }, ' ●'), ' pre-token launches, ranked'));
     titleBox.appendChild(el('p', { 'class': 'sub' },
-      'Every protocol in the snapshot with no token yet, ranked by what its launch would be worth — ',
+      el('b', {}, 'Integrity strip first: '),
+      'the page checks itself before it shows you a number — every protocol accounted, every row recomputed, every range checked against what actually happened. ',
+      'Then: every pre-token protocol ranked by what its launch would be worth — ',
       el('b', {}, 'fitted from the traded protocols'), ', tested held-out four ways, and ranged per kind, not promised. ',
       'Each row carries launch odds from the peers\u2019 record that fall with age, an expected value, an 80% range priced for its kind, and a farm plan sized to minimum viable capital on its own chain.'));
     head.appendChild(titleBox);
@@ -351,8 +407,11 @@
       'snapshot ' + esc(DATA.as_of) + '\nDefiLlama public API · fetched 2026-11-14\nmodel ' + esc(DATA.model_version) + ' · comps n=' + f.comps_n + ' · R² ' + f.r_squared));
     wrap.appendChild(head);
 
-    // The cover answers its own checks: every number below is recomputed
-    // from the data on this page, not typed in.
+    // The integrity strip is the cover's headline: the page's own checks,
+    // every number recomputed from the data on this page, not typed in.
+    // A failed check shows ✗ — the page telling you not to trust it.
+    var integ = el('section', { 'class': 'integrity', 'aria-label': 'Integrity strip' });
+    integ.appendChild(el('h2', {}, 'Integrity strip — the page checks itself before it shows you a number'));
     var checks = el('div', { 'class': 'checks' });
     var accounted = a.board + a.live + a.excluded === a.total;
     var watchOk = DATA.watchlist_size > 0 && DATA.rows.filter(function (r) { return r.watchlist; }).length === DATA.watchlist_size;
@@ -369,7 +428,36 @@
     ].forEach(function (pair) {
       checks.appendChild(el('span', { 'class': 'check' + (pair[0] ? '' : ' bad') }, (pair[0] ? '✓ ' : '✗ ') + pair[1]));
     });
-    wrap.appendChild(checks);
+    integ.appendChild(checks);
+    wrap.appendChild(integ);
+
+    // Four named lanes: the whole snapshot, partitioned, with the farmable
+    // count and the best farm verdict per lane.
+    var lanes = el('div', { 'class': 'lanes' });
+    DATA.lanes.forEach(function (l) {
+      var card = el('div', { 'class': 'lane' });
+      card.appendChild(el('div', { 'class': 'k' }, l.name));
+      card.appendChild(el('div', { 'class': 'v' }, l.total + ' protocols · ', el('b', {}, l.farmable + ' farmable')));
+      card.appendChild(el('div', { 'class': 'd' }, l.note + (l.farmable ? ' · best farm $' + l.best_verdict_usd_per_hour.toFixed(2) + '/h · ' + l.positive_verdicts + ' of ' + l.farmable + ' net positive' : '')));
+      lanes.appendChild(card);
+    });
+    wrap.appendChild(lanes);
+
+    // Range honesty on the cover, compact: the headline row and the two
+    // ends of the table — the loosest range and the tightest one. The
+    // full table is on the Method page.
+    var calibRows = [f.calibration[0]];
+    var kinds = f.calibration.slice(1).sort(function (x, y) { return x.coverage - y.coverage; });
+    if (kinds.length) {
+      calibRows.push(kinds[kinds.length - 1]);
+      if (kinds.length > 1) calibRows.push(kinds[0]);
+    }
+    var calibBox = el('section', { 'class': 'calib' });
+    calibBox.appendChild(el('h2', {}, 'Range honesty — prediction vs realisation'));
+    calibBox.appendChild(calibrationTable(calibRows));
+    calibBox.appendChild(el('p', { 'class': 'note' },
+      'The 80% ranges should contain the realised value four times in five. RWA\u2019s range is too loose and Lending\u2019s too tight — the table says so instead of hiding it. Full table, per kind, on the Method page.'));
+    wrap.appendChild(calibBox);
 
     var stats = el('div', { 'class': 'stats' });
     stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Protocols accounted'), el('div', { 'class': 'v' }, String(a.total)), el('div', { 'class': 'd' }, a.board + ' ranked · ' + a.live + ' live · ' + a.excluded + ' excluded')));

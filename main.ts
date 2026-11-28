@@ -90,8 +90,13 @@ for (const name of shots) {
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
 const wf = fit.walk_forward.map((w) => `${w.test.includes('2025-01') ? 'Jan' : 'Jun'} x${w.kept_median_error_multiple}`).join(', ');
+const lanes = radar.lanes.map((l) => `${l.name} ${l.total} (${l.farmable} farmable)`).join(', ');
+const calib = fit.calibration.map((c) => `${c.category} ${c.actual_inside}/${c.actual_total}`).join(', ');
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside, ${radar.excluded_size} excluded with reasons)\n` +
+    `token radar: lanes — ${lanes}\n` +
+    `token radar: range honesty (predicted 80% vs actual inside) — ${calib}\n` +
+    `token radar: category calibration — ${fit.category_calibration.map((c) => `${c.category} x${c.calibration_ratio}`).join(', ')}\n` +
     `token radar: comps fit n=${fit.comps_n} R2=${fit.r_squared} median error x${fit.median_error_multiple} (walk-forward ${wf}, LOO x${fit.loo_median_error_multiple}, ten-fold x${fit.ten_fold_median_error_multiple}, conformal band x${fit.conformal_band}, kind bands ${fit.kind_bands.length})\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

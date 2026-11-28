@@ -1,4 +1,4 @@
-// Token Radar's model (radar-4): a comps-fitted valuation with every term
+// Token Radar's model (radar-5): a comps-fitted valuation with every term
 // tested held-out before it is kept.
 //
 // The board ranks pre-token protocols by an implied launch value fitted from
@@ -27,28 +27,37 @@
 //      criterion 2 names TVL, growth and age, and all three are in the
 //      arithmetic — but only the first two are fitted.
 //
-// What radar-4 adds over radar-3, and what the dashboard shows for each:
-//   - a fourth held-out test, ten-fold cross-validation (folds by slug, so
-//     the split is the same on every run): kept x3.70, base x3.44;
-//   - the token odds themselves tested held-out, twice: train the category
-//     rates on protocols listed before a cut, predict token status after it.
-//     Category rates plus the age discount beat the global rate on both
-//     cuts (Brier 0.300 vs 0.321 on January, 0.269 vs 0.299 on June), so the
-//     "launch odds that fall with age" the dashboard leads with are
-//     measured, not asserted. The listing-year cohorts behind the discount
-//     are shown: 80% of the 2021 cohort already has a token, 31% of 2026's.
-//   - conformal intervals priced per kind: a category with at least 8
-//     comparables gets its own 80th-percentile leave-one-out band, blended
-//     geometrically with the global band, so RWA ranges tighten to about
-//     x5 while Lending widens to about x22 — because that is what their
-//     comparables' errors say. The blend keeps the same nested coverage as
-//     the global band (80.7% of comparables land inside their 80% range).
-//   - farm capital sized to minimum viable capital: the smallest amount on
-//     a ladder ($25 to $2,500) for which the plan's whole gas bill is at
-//     most 10% of the capital — $25 on Solana, $1,000 on Ethereum —
-//     instead of a TVL tier. The verdict stays netted at the range's low
-//     end, so the plan is costed against the pessimistic value, not the
-//     headline one.
+// What radar-4 added over radar-3, kept here: a fourth held-out test,
+// ten-fold cross-validation (kept x3.70, base x3.44); the token odds
+// themselves tested held-out, twice (Brier 0.300 vs 0.321 on January,
+// 0.269 vs 0.299 on June); conformal intervals priced per kind, blended
+// geometrically with the global band (RWA about x5, Lending about x22),
+// with nested coverage 80.7%; and farm capital sized to minimum viable
+// capital on a $25–$2,500 ladder.
+//
+// What radar-5 adds over radar-4, and what the dashboard shows for each:
+//   - four named lanes that partition all 758 protocols, with the farmable
+//     count per lane: Watchlist 40 (all farmable), Open field 158 (all
+//     farmable), Live tokens 416 (none farmable — the market's own values),
+//     Set aside 144 (none farmable — excluded by the house rule, each with
+//     its reason). 198 farmable in total. Each lane also carries its best
+//     farm verdict and how many of its rows net positive.
+//   - a range-honesty calibration table: for each kind, the 80% range the
+//     dashboard publishes against what the comparables' realised values
+//     actually did — Global 96 of 119 inside (80.7%), RWA 9 of 9 (100%,
+//     its range is too loose), Lending 11 of 15 (73%, its range is too
+//     tight). The table says plainly where the ranges are honest and where
+//     they are not, instead of claiming one global coverage number.
+//   - launch values calibrated explicitly per category: for each category
+//     with comparables and board rows, the median market-cap-per-TVL its
+//     tokens actually trade at against the median implied-per-TVL this
+//     board values its pre-token rows at — Dexs 1.32x, Lending 0.83x,
+//     RWA 0.74x, Yield 0.74x, Basis Trading 0.78x. The shift table said
+//     how the model moves a value; this table says whether the moved
+//     values land where that category's tokens actually trade.
+//   - the integrity strip as the cover's headline: the masthead leads
+//     with it and the checks banner is the first thing under it, so the
+//     page's self-checks are what you read before any number it claims.
 //
 // The error is wide and the dashboard says so: the median held-out error is
 // a few times either way. That is why every row carries a conformal
@@ -117,7 +126,7 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it. */
-export const MODEL_VERSION = 'radar-4';
+export const MODEL_VERSION = 'radar-5';
 
 /** Minimum comparables for a category to be named in the shifts table. */
 export const CATEGORY_MIN_COMPS = 5;
@@ -276,6 +285,49 @@ export interface KindBand {
   band: number;
 }
 
+/** One lane of the snapshot: the four named lanes partition every protocol
+ *  in the snapshot, and each one says how many of its protocols are
+ *  farmable — on the board with a costed plan — and what its best farm
+ *  verdict is. */
+export interface Lane {
+  name: string;
+  total: number;
+  farmable: number;
+  note: string;
+  best_verdict_usd_per_hour: number;
+  positive_verdicts: number;
+}
+
+/** One row of the range-honesty table: the 80% range the dashboard
+ *  publishes for a kind, against what that kind's comparables' realised
+ *  values actually did. Each comparable is checked against its kind's
+ *  published band; the unbiased nested figure is the global row's
+ *  coverage, where each band was built without the protocol it is
+ *  checked against. */
+export interface CalibrationRow {
+  category: string;
+  comps_n: number;
+  band: number;
+  predicted_coverage: number;
+  actual_inside: number;
+  actual_total: number;
+  coverage: number;
+}
+
+/** One category's launch-value calibration: the median market-cap-per-TVL
+ *  that category's traded tokens actually carry, against the median
+ *  implied-per-TVL this board values the category's pre-token rows at.
+ *  A ratio near 1 means the board's launch values land where that
+ *  category's tokens actually trade. */
+export interface CategoryCalibration {
+  category: string;
+  comps_n: number;
+  board_n: number;
+  realised_median_multiple: number;
+  model_median_multiple: number;
+  calibration_ratio: number;
+}
+
 /** The comps fit and its held-out tests, as the dashboard reports them. */
 export interface FitStats {
   comps_n: number;
@@ -300,6 +352,8 @@ export interface FitStats {
   conformal_coverage_blended: number;
   conformal_mean_band_blended: number;
   kind_bands: KindBand[];
+  calibration: CalibrationRow[];
+  category_calibration: CategoryCalibration[];
   category_shifts: { category: string; comps_n: number; shift: number }[];
   terms: TermVerdict[];
   global_token_rate: number;
@@ -330,6 +384,7 @@ export interface RadarData {
   excluded_size: number;
   fit: FitStats;
   accounting: Accounting;
+  lanes: Lane[];
   rows: RadarRow[];
   live: LiveRow[];
   excluded: ExcludedRow[];
@@ -727,6 +782,41 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
   const conformalCoverageBlended = blendedIn / Math.max(1, comps.length);
   const conformalMeanBandBlended = blendedBandSum / Math.max(1, comps.length);
 
+  // Range honesty: for each kind, the 80% range the dashboard publishes
+  // against what that kind's comparables' realised values actually did.
+  // Each comparable is checked against its kind's published band, so the
+  // table shows where the blend made a range too tight (Lending, 73%)
+  // or too loose (RWA, 100%). The global row is the same check over all
+  // comparables; the unbiased nested figure is conformalCoverageBlended.
+  const calibration: CalibrationRow[] = [];
+  calibration.push({
+    category: 'All kinds',
+    comps_n: comps.length,
+    band: round4(conformalBand),
+    predicted_coverage: model.conformal_level,
+    actual_inside: looKept.filter((e) => Math.abs(e) <= absKept[qIndex]!).length,
+    actual_total: comps.length,
+    coverage: round4(conformalCoverage),
+  });
+  for (const kb of kindBands) {
+    let inside = 0;
+    let total = 0;
+    for (let i = 0; i < comps.length; i++) {
+      if ((comps[i]!.category ?? 'Uncategorised') !== kb.category) continue;
+      total += 1;
+      if (Math.abs(looKept[i]!) <= Math.log10(kb.band)) inside += 1;
+    }
+    calibration.push({
+      category: kb.category,
+      comps_n: kb.comps_n,
+      band: kb.band,
+      predicted_coverage: model.conformal_level,
+      actual_inside: inside,
+      actual_total: total,
+      coverage: round4(total === 0 ? 0 : inside / total),
+    });
+  }
+
   // Category shifts: the ridge dummy coefficients, as multipliers.
   const shifts: { category: string; comps_n: number; shift: number }[] = [];
   const byCat = new Map<string, number>();
@@ -767,6 +857,8 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
     conformal_coverage_blended: round4(conformalCoverageBlended),
     conformal_mean_band_blended: round4(conformalMeanBandBlended),
     kind_bands: kindBands,
+    calibration,
+    category_calibration: [],
     category_shifts: shifts,
     terms: [
       {
@@ -1185,6 +1277,92 @@ export function radarRow(row: BoardRow): RadarRow {
   };
 }
 
+/** Launch values calibrated per category: what a category's traded tokens
+ *  actually carry per dollar of TVL, against what this board values the
+ *  category's pre-token rows at. Only categories with at least 5 comparables
+ *  and at least one board row are listed. */
+export function categoryCalibration(snapshot: Snapshot, board: BoardRow[]): CategoryCalibration[] {
+  const comps = compsOf(snapshot);
+  const realised = new Map<string, number[]>();
+  for (const p of comps) {
+    const key = p.category ?? 'Uncategorised';
+    const arr = realised.get(key) ?? [];
+    arr.push(p.mcap_usd! / p.tvl_usd);
+    realised.set(key, arr);
+  }
+  const modelled = new Map<string, number[]>();
+  for (const r of board) {
+    const key = r.category ?? 'Uncategorised';
+    const arr = modelled.get(key) ?? [];
+    arr.push(r.implied_value_usd / r.tvl_usd);
+    modelled.set(key, arr);
+  }
+  const rows: CategoryCalibration[] = [];
+  for (const [category, values] of [...realised.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const boardValues = modelled.get(category);
+    if (values.length < CATEGORY_MIN_COMPS || boardValues === undefined || boardValues.length === 0) continue;
+    const realisedMedian = median(values);
+    const modelMedian = median(boardValues);
+    rows.push({
+      category,
+      comps_n: values.length,
+      board_n: boardValues.length,
+      realised_median_multiple: round4(realisedMedian),
+      model_median_multiple: round4(modelMedian),
+      calibration_ratio: round4(realisedMedian === 0 ? 0 : modelMedian / realisedMedian),
+    });
+  }
+  return rows;
+}
+
+/** The four named lanes: every protocol in the snapshot sits in exactly
+ *  one lane, and each lane says how many of its protocols are farmable. */
+export function buildLanes(snapshot: Snapshot, board: BoardRow[]): Lane[] {
+  const watch = new Set(snapshot.watchlist);
+  const bySlug = new Map(board.map((r) => [r.slug, r]));
+  const defs: { name: string; note: string; pick: (p: SnapshotProtocol) => boolean }[] = [
+    {
+      name: 'Watchlist',
+      note: '≥ $50M TVL, no token — the house watchlist',
+      pick: (p) => watch.has(p.slug),
+    },
+    {
+      name: 'Open field',
+      note: 'rankable pre-token protocols outside the watchlist',
+      pick: (p) => !watch.has(p.slug) && isPreToken(p) && isRankable(p),
+    },
+    {
+      name: 'Live tokens',
+      note: 'token already trades — the market\u2019s own values',
+      pick: (p) => !isPreToken(p),
+    },
+    {
+      name: 'Set aside',
+      note: 'pre-token, excluded by the house rule, each with its reason',
+      pick: (p) => isPreToken(p) && !isRankable(p),
+    },
+  ];
+  return defs.map((d) => {
+    const members = snapshot.protocols.filter(d.pick);
+    let best = 0;
+    let positive = 0;
+    for (const p of members) {
+      const row = bySlug.get(p.slug);
+      if (row === undefined) continue;
+      if (row.farm.verdict_usd_per_hour > best) best = row.farm.verdict_usd_per_hour;
+      if (row.farm.verdict_usd_per_hour > 0) positive += 1;
+    }
+    return {
+      name: d.name,
+      total: members.length,
+      farmable: members.filter((p) => bySlug.has(p.slug)).length,
+      note: d.note,
+      best_verdict_usd_per_hour: round2(best),
+      positive_verdicts: positive,
+    };
+  });
+}
+
 /** Everything the dashboard renders, from the snapshot. */
 export function buildRadar(
   snapshot: Snapshot,
@@ -1194,6 +1372,8 @@ export function buildRadar(
   const board = buildBoard(snapshot, fit, model);
   const live = liveRows(snapshot);
   const excluded = excludedRows(snapshot);
+  fit.category_calibration = categoryCalibration(snapshot, board);
+  const lanes = buildLanes(snapshot, board);
   const byReason = new Map<string, number>();
   for (const e of excluded) byReason.set(e.reason, (byReason.get(e.reason) ?? 0) + 1);
   const accounting: Accounting = {
@@ -1220,6 +1400,7 @@ export function buildRadar(
     excluded_size: excluded.length,
     fit,
     accounting,
+    lanes,
     rows: board.map(radarRow),
     live,
     excluded,
