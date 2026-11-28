@@ -14,16 +14,19 @@ a { color: var(--cyan); }
 .skip:focus { left: 8px; top: 8px; }
 .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 20px 48px; }
 header.mast { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; padding: 6px 0 14px; border-bottom: 1px solid var(--line); }
-h1 { font-size: 27px; line-height: 1.15; margin: 0; letter-spacing: -0.02em; }
+h1 { font-size: 30px; line-height: 1.12; margin: 0; letter-spacing: -0.02em; font-weight: 800; }
 h1 .dot { color: var(--green); }
-.sub { color: var(--muted); margin: 6px 0 0; max-width: 660px; font-size: 13px; }
+.sub { color: var(--muted); margin: 7px 0 0; max-width: 680px; font-size: 13.5px; line-height: 1.55; }
 .sub b { color: var(--ink); font-weight: 600; }
 .meta { text-align: right; color: var(--muted); font-size: 12px; line-height: 1.7; font-family: var(--mono); }
 .meta b { color: var(--ink); }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 2px; padding: 10px 14px; background: #0d1f16; border: 1px solid #1d4a32; border-radius: 10px; }
+.check { font-size: 12.5px; color: #bfe9d2; font-family: var(--mono); }
+.check.bad { color: var(--red); }
 .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin: 16px 0; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
-.stat .v { font-size: 20px; font-weight: 700; margin-top: 3px; font-family: var(--mono); }
+.stat .v { font-size: 22px; font-weight: 700; margin-top: 3px; font-family: var(--mono); letter-spacing: -0.01em; }
 .stat .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .stat .v.green { color: var(--green); }
 .stat .v.amber { color: var(--amber); }
@@ -36,8 +39,9 @@ h1 .dot { color: var(--green); }
 .tab[aria-pressed="true"] { background: var(--cyan); border-color: var(--cyan); color: #04121f; font-weight: 700; }
 .count { color: var(--faint); font-size: 12px; margin: 0 0 8px; font-family: var(--mono); }
 table.board { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.board th, .board td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.board th, .board td { padding: 10px 11px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .board th { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--faint); background: var(--panel2); cursor: pointer; user-select: none; }
+.board tr:first-child th { position: sticky; top: 0; z-index: 1; box-shadow: 0 1px 0 var(--line); }
 .board th:hover { color: var(--ink); }
 .board td.num, .board th.num { text-align: right; font-family: var(--mono); font-size: 13px; }
 .board tbody tr { cursor: pointer; }
@@ -51,7 +55,7 @@ table.board { width: 100%; border-collapse: collapse; background: var(--panel); 
 .oddsbar i { display: block; height: 100%; border-radius: 3px; background: var(--cyan); }
 .range { color: var(--faint); font-size: 11px; display: block; }
 .detail { background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; padding: 18px 20px; margin: 0 0 16px; }
-.detail h2 { margin: 0 0 2px; font-size: 21px; }
+.detail h2 { margin: 0 0 2px; font-size: 22px; letter-spacing: -0.01em; }
 .detail .crumbs { color: var(--muted); font-size: 12px; font-family: var(--mono); margin-bottom: 12px; }
 .detail h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); margin: 18px 0 8px; }
 .eq { font-family: var(--mono); font-size: 13px; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
@@ -69,7 +73,7 @@ ol.plan .cost { color: var(--muted); font-size: 12.5px; }
 .verdict.neg { background: #2a1414; border-color: #5a2222; }
 .verdict.neg b { color: var(--red); }
 .method { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
-.method h2 { margin: 0 0 8px; font-size: 19px; }
+.method h2 { margin: 0 0 8px; font-size: 20px; letter-spacing: -0.01em; }
 .method p { color: var(--muted); max-width: 880px; }
 .method p b, .method li b { color: var(--ink); }
 .method table { border-collapse: collapse; margin: 10px 0; }

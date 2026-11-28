@@ -92,6 +92,6 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 const wf = fit.walk_forward.map((w) => `${w.test.includes('2025-01') ? 'Jan' : 'Jun'} x${w.kept_median_error_multiple}`).join(', ');
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside, ${radar.excluded_size} excluded with reasons)\n` +
-    `token radar: comps fit n=${fit.comps_n} R2=${fit.r_squared} median error x${fit.median_error_multiple} (walk-forward ${wf}, LOO x${fit.loo_median_error_multiple}, conformal band x${fit.conformal_band})\n` +
+    `token radar: comps fit n=${fit.comps_n} R2=${fit.r_squared} median error x${fit.median_error_multiple} (walk-forward ${wf}, LOO x${fit.loo_median_error_multiple}, ten-fold x${fit.ten_fold_median_error_multiple}, conformal band x${fit.conformal_band}, kind bands ${fit.kind_bands.length})\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );

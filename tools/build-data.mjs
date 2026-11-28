@@ -19,6 +19,6 @@ for (const f of ['index.html', 'app.css', 'app.js']) {
   writeFileSync(join(out, 'dashboard', f), readFileSync(join(root, 'dashboard', f)));
 }
 const wf = fit.walk_forward.map((w) => `${w.test.includes('2025-01') ? 'Jan' : 'Jun'} x${w.kept_median_error_multiple}`).join(', ');
-console.log(`data-only build: ${board.length} rows, fit n=${fit.comps_n} R2=${fit.r_squared} mederr x${fit.median_error_multiple} wf ${wf} loo x${fit.loo_median_error_multiple} band x${fit.conformal_band}`);
+console.log(`data-only build: ${board.length} rows, fit n=${fit.comps_n} R2=${fit.r_squared} mederr x${fit.median_error_multiple} wf ${wf} loo x${fit.loo_median_error_multiple} 10fold x${fit.ten_fold_median_error_multiple} (base x${fit.ten_fold_base_median_error_multiple}) band x${fit.conformal_band} kind_bands=${fit.kind_bands.length} coverage=${fit.conformal_coverage} blended=${fit.conformal_coverage_blended}`);
 console.log(`top 5: ${board.slice(0, 5).map((r) => `#${r.rank} ${r.name} $${r.implied_value_usd} (low $${r.implied_low_usd})`).join(' | ')}`);
 console.log(`accounting: ${radar.accounting.total} total = ${radar.accounting.board} board + ${radar.accounting.live} live + ${radar.accounting.excluded} excluded`);

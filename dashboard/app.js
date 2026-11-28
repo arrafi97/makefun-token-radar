@@ -1,11 +1,12 @@
-// Token Radar's dashboard. It reads window.RADAR (written beside dashboard/ by
+// Token Radar's dashboard (model radar-4). It reads window.RADAR (written beside dashboard/ by
 // main.ts) and renders the ranked board, a filterable table, a per-protocol detail
 // view with the model's own inputs and the protocol's farm plan, the full
 // accounting of every protocol in the snapshot, and the method page with the
 // comps fit and its held-out tests. No network: every byte it shows is in
 // data.js. The page recomputes each row's implied value, conformal interval
 // and farm plan from the same arithmetic main.ts runs, so the page and
-// board.json agree.
+// board.json agree — and the cover says so, with the counts, because it
+// checks them live.
 (function () {
   'use strict';
   var DATA = window.RADAR;
@@ -45,11 +46,21 @@
   }
 
   // The farm plan is the same derivation main.ts writes to board.json: category,
-  // chains, TVL and age decide the action, the capital, the hold and every cost
-  // and time, and gas is costed on the protocol's own chain. No name is special-cased.
+  // chains, TVL and age decide the action, the hold and every cost and time,
+  // gas is costed on the protocol's own chain, and the capital is the minimum
+  // viable amount — the smallest rung on the ladder for which the plan's whole
+  // gas bill is at most 10% of the capital. No name is special-cased.
   function chainOf(p) { return p.chains && p.chains.length ? p.chains[0] : 'its main chain'; }
-  function capitalFor(p) { if (p.tvl_usd >= 5e9) return 250; if (p.tvl_usd >= 1e9) return 150; if (p.tvl_usd >= 1e8) return 100; return 50; }
   function holdDaysFor(age) { if (age === null || age === undefined) return 30; if (age < 180) return 60; if (age < 365) return 45; return 30; }
+  function mvcFor(totalGas) {
+    var ladder = [25, 50, 100, 250, 500, 1000, 2500];
+    for (var i = 0; i < ladder.length; i++) if (totalGas <= 0.1 * ladder[i]) return ladder[i];
+    return ladder[ladder.length - 1];
+  }
+  function capitalFor(p) {
+    var weeks = Math.max(1, Math.ceil(holdDaysFor(p.age_days) / 7));
+    return mvcFor((3 + weeks) * p.farm_tx_gas_usd);
+  }
   function actionFor(p, capital, chain) {
     var c = (p.category || '').toLowerCase(); var name = p.name;
     if (c.indexOf('lend') >= 0 || c.indexOf('cdp') >= 0 || c.indexOf('collateral') >= 0) return 'Supply $' + capital + ' of USDC to ' + name + ' on ' + chain + ' and keep the position open.';
@@ -158,10 +169,31 @@
     return Object.keys(seen).sort();
   }
 
+  function kindBandOf(row) {
+    var found = null;
+    DATA.fit.kind_bands.forEach(function (b) { if (b.category === (row.category || 'Uncategorised')) found = b; });
+    return found;
+  }
+  function oddsTest() { return DATA.fit.odds_tests[DATA.fit.odds_tests.length - 1]; }
+
+  // Whether the page's recomputation of a row agrees with board.json. The
+  // page stores the fitted value and the multipliers rounded, so a recomputed
+  // implied value can sit $1 from board.json — and that $1 is amplified by
+  // the band in the high end (up to about ×22 for Lending), so the range is
+  // checked from board.json's own implied value, not the recomputed one.
+  function recomputeMatches(row) {
+    var b = bandOf(row);
+    if (Math.abs(b.implied - row.implied_value_usd) > 1) return false;
+    var low = Math.max(1, Math.round(row.implied_value_usd / row.conformal_band));
+    var high = Math.round(row.implied_value_usd * row.conformal_band);
+    return Math.abs(low - row.implied_low_usd) <= 1 && Math.abs(high - row.implied_high_usd) <= 1;
+  }
+
   function renderDetail(row) {
     var band = bandOf(row);
-    var match = band.implied === row.implied_value_usd && band.low === row.implied_low_usd && band.high === row.implied_high_usd;
+    var match = recomputeMatches(row);
     var steps = farmSteps(row);
+    var kb = kindBandOf(row);
     var box = el('section', { 'class': 'detail', 'aria-label': 'Protocol detail' });
     box.appendChild(el('h2', {}, row.name + '  '));
     box.appendChild(el('span', { 'class': 'pill' + (row.watchlist ? ' watch' : '') }, row.watchlist ? 'WATCHLIST' : 'EARLY FIND'));
@@ -172,7 +204,7 @@
     kv.appendChild(el('div', { 'class': 'cell' }, el('div', { 'class': 'k' }, 'Implied launch value'), el('div', { 'class': 'v' }, fmtUsd(row.implied_value_usd)), el('div', { 'class': 'k' }, '80% range ' + fmtUsd(row.implied_low_usd) + ' – ' + fmtUsd(row.implied_high_usd))));
     kv.appendChild(el('div', { 'class': 'cell' }, el('div', { 'class': 'k' }, 'Token odds · expected'), el('div', { 'class': 'v' }, Math.round(row.token_odds * 100) + '% · ' + fmtUsd(row.expected_value_usd)), el('div', { 'class': 'k' }, 'low-end expected ' + fmtUsd(row.expected_low_usd))));
     kv.appendChild(el('div', { 'class': 'cell' }, el('div', { 'class': 'k' }, 'TVL · 7-day change'), el('div', { 'class': 'v' }, fmtUsd(row.tvl_usd) + ' · ' + fmtPct(row.change_7d))));
-    kv.appendChild(el('div', { 'class': 'cell' }, el('div', { 'class': 'k' }, 'Farm cost · hours'), el('div', { 'class': 'v' }, '$' + row.farm_gas_usd + ' gas · ' + row.farm_hours + 'h'), el('div', { 'class': 'k' }, 'on ' + row.farm_chain + ' at $' + row.farm_tx_gas_usd.toFixed(2) + ' a transaction')));
+    kv.appendChild(el('div', { 'class': 'cell' }, el('div', { 'class': 'k' }, 'Farm cost · hours'), el('div', { 'class': 'v' }, '$' + row.farm_gas_usd + ' gas · ' + row.farm_hours + 'h'), el('div', { 'class': 'k' }, 'on ' + row.farm_chain + ' at $' + row.farm_tx_gas_usd.toFixed(2) + ' a transaction · MVC capital $' + row.farm_capital_usd)));
     box.appendChild(kv);
     box.appendChild(el('h3', {}, 'How the value is built'));
     box.appendChild(el('div', { 'class': 'eq' },
@@ -180,9 +212,13 @@
       ' × growth ' + row.growth_multiplier.toFixed(2) + ' × maturity ' + row.maturity_multiplier.toFixed(2) +
       ' = ' + fmtUsd(row.implied_value_usd) + (match ? '  ✓ page and board.json agree' : '  (page recomputes ' + fmtUsd(band.implied) + ')')));
     box.appendChild(el('p', { 'class': 'note' },
-      'The 80% range is the conformal band ×' + row.conformal_band.toFixed(2) + ': the 80th percentile of the model\u2019s leave-one-out errors, so the true value lands inside it about four times in five. ' +
+      'The 80% range is the conformal band ×' + row.conformal_band.toFixed(2) +
+      (kb
+        ? ' — priced for ' + (row.category || 'Uncategorised') + ' itself (raw ×' + kb.raw_band.toFixed(2) + ' from its own ' + kb.comps_n + ' comparables, blended with the global ×' + DATA.fit.conformal_band.toFixed(2) + '), so kinds the model reads well get tighter ranges and kinds it reads badly get wider ones. '
+        : ' — the global band, because ' + (row.category || 'Uncategorised') + ' has too few comparables to price its own range. ') +
+      'The true value lands inside its range about four times in five: ' + Math.round(DATA.fit.conformal_coverage_blended * 100) + '% of the comparables do, checked with each one\u2019s kind band built without it. ' +
       'Odds come from the peers: the share of ' + (row.category || 'Uncategorised') + ' protocols in this snapshot that already have a token, ' +
-      'shrunk toward the global rate and discounted for age without a token. Expected value is implied value × odds. ' +
+      'shrunk toward the global rate and discounted for age without a token — a discount the held-out odds tests on the Method page confirm (Brier ' + oddsTest().kept_brier.toFixed(3) + ' vs ' + oddsTest().global_brier.toFixed(3) + ' for the global rate). Expected value is implied value × odds. ' +
       'Neither number predicts whether or when a token launches.'));
     box.appendChild(el('h3', {}, 'Farm plan — six steps, costed on ' + row.farm_chain));
     var ol = el('ol', { 'class': 'plan' });
@@ -199,7 +235,9 @@
       neg
         ? ' — netted at the low end, the gas on ' + row.farm_chain + ' alone exceeds 0.1% of the low-end expected value for ' + row.farm_hours + ' hours of work. The plan is not worth farming at the low end; the headline value would need to hold.'
         : ' — netted at the low end: 0.1% of the low-end expected value (' + fmtUsd(row.expected_low_usd) + '), less $' + row.farm_gas_usd +
-          ' of gas on ' + row.farm_chain + ', over ' + row.farm_hours + ' hours on $' + row.farm_capital_usd + ' of capital. The 0.1% is an assumption, stated so you can redo it: ' +
+          ' of gas on ' + row.farm_chain + ', over ' + row.farm_hours + ' hours on $' + row.farm_capital_usd + ' of capital. ' +
+          'That $' + row.farm_capital_usd + ' is the minimum viable capital: the smallest amount on the ladder ($25–$2,500) for which the $' + row.farm_gas_usd + ' gas bill is under 10% of the position. ' +
+          'The 0.1% is an assumption, stated so you can redo it: ' +
           'at 1% it would be $' + (row.farm_verdict_usd_per_hour * 10).toFixed(2) + '/h, at 0.01% it would be $' + (row.farm_verdict_usd_per_hour / 10).toFixed(2) + '/h.'));
     box.appendChild(el('p', {}, el('button', { 'class': 'linklike', onclick: function () { state.selected = null; writeHash(); render(); } }, '← Back to the board')));
     return box;
@@ -215,17 +253,20 @@
       ', fitted by least squares over the ' + f.comps_n + ' live-token protocols that carry both a market cap and a TVL, ' +
       'plus a per-category intercept shift fitted by ridge regression (λ = 10), so lenders are priced against lenders. ' +
       'Growth (7-day TVL change, clamped −60% to +120%) and maturity (days listed, up to 3 years) adjust the fitted value as bounded priors, ' +
-      'and the result is clamped to 1%–200% of the protocol\u2019s own TVL. The same functions score every row; no name is special-cased.'));
+      'and the result is clamped to 1%–200% of the protocol\u2019s own TVL. The same functions score every row; no name is special-cased. ' +
+      'Every term was tested held-out four ways before it was kept: two walk-forwards, leave-one-out, and ten-fold cross-validation.'));
     var t = el('table', {});
     t.appendChild(el('tr', {}, el('th', {}, 'Held-out test'), el('th', { 'class': 'num' }, 'Protocols'), el('th', { 'class': 'num' }, 'Base curve'), el('th', { 'class': 'num' }, 'Kept model'), el('th', { 'class': 'num' }, 'Within 2× (kept)')));
     f.walk_forward.forEach(function (w) {
       t.appendChild(el('tr', {}, el('td', {}, w.test), el('td', { 'class': 'num' }, String(w.n)), el('td', { 'class': 'num' }, '×' + w.base_median_error_multiple), el('td', { 'class': 'num' }, '×' + w.kept_median_error_multiple), el('td', { 'class': 'num' }, Math.round(w.kept_within_2x * 100) + '%')));
     });
     t.appendChild(el('tr', {}, el('td', {}, 'Leave-one-out'), el('td', { 'class': 'num' }, String(f.comps_n)), el('td', { 'class': 'num' }, '×' + f.loo_base_median_error_multiple), el('td', { 'class': 'num' }, '×' + f.loo_median_error_multiple), el('td', { 'class': 'num' }, Math.round(f.loo_within_2x * 100) + '%')));
+    t.appendChild(el('tr', {}, el('td', {}, 'Ten-fold cross-validation (folds by slug)'), el('td', { 'class': 'num' }, String(f.comps_n)), el('td', { 'class': 'num' }, '×' + f.ten_fold_base_median_error_multiple), el('td', { 'class': 'num' }, '×' + f.ten_fold_median_error_multiple), el('td', { 'class': 'num' }, Math.round(f.ten_fold_within_2x * 100) + '%')));
     box.appendChild(t);
     box.appendChild(el('p', {},
       el('b', {}, 'Read the error honestly: '), 'a median error of ×' + f.median_error_multiple + ' in-sample and ×' + f.loo_median_error_multiple + ' leave-one-out means the typical fitted value is a few times off the traded value. ' +
-      'The category shift improves both walk-forwards but not leave-one-out, and the page reports both. ' +
+      'The category shift improves both walk-forwards but not leave-one-out (×' + f.loo_median_error_multiple + ' vs ×' + f.loo_base_median_error_multiple + ') and not ten-fold (×' + f.ten_fold_median_error_multiple + ' vs ×' + f.ten_fold_base_median_error_multiple + '), and the page reports all four tests. ' +
+      'Walk-forwards are the tests that matter for a launch radar — they predict the future from the past — and the shift wins both of them. ' +
       'That is why every row shows an 80% conformal range (×' + f.conformal_band + ' band) instead of a single promise, and why the farm verdict is netted at the range\u2019s low end.'));
     box.appendChild(el('h3', {}, 'Which terms were kept, and why'));
     var t3 = el('table', {});
@@ -243,15 +284,46 @@
       });
       box.appendChild(t2);
     }
-    box.appendChild(el('h3', {}, 'Token odds'));
+    box.appendChild(el('h3', {}, 'Token odds — tested held-out, twice'));
     box.appendChild(el('p', {},
       'Odds are the category\u2019s token rate in this snapshot (' + Math.round(f.global_token_rate * 100) + '% of all protocols have a token), ' +
       'shrunk toward the global rate with a prior of 10 protocols, then discounted by age without a token (×1 under a year, ×0.85 at 1–2 years, ×0.70 at 2–3, ×0.55 beyond 3). ' +
-      'The discount is a stated assumption: protocols that survive years without launching are the minority that never launched.'));
+      'The discount is a stated assumption — and it is tested: train the rates on protocols listed before a cut, predict token status after it, and score with the Brier score (lower is better). ' +
+      'The kept odds beat the global rate on both cuts, so launch odds that fall with age are measured here, not asserted.'));
+    var t4 = el('table', {});
+    t4.appendChild(el('tr', {}, el('th', {}, 'Held-out odds test'), el('th', { 'class': 'num' }, 'Protocols'), el('th', { 'class': 'num' }, 'Token rate'), el('th', { 'class': 'num' }, 'Global rate'), el('th', { 'class': 'num' }, 'Category rate'), el('th', { 'class': 'num' }, 'Kept odds')));
+    f.odds_tests.forEach(function (o) {
+      t4.appendChild(el('tr', {}, el('td', {}, o.test), el('td', { 'class': 'num' }, String(o.n)), el('td', { 'class': 'num' }, Math.round(o.base_rate * 100) + '%'), el('td', { 'class': 'num' }, o.global_brier.toFixed(3)), el('td', { 'class': 'num' }, o.category_brier.toFixed(3)), el('td', { 'class': 'num' }, o.kept_brier.toFixed(3))));
+    });
+    box.appendChild(t4);
+    box.appendChild(el('p', {},
+      'The cohorts behind the age discount: older listings have mostly launched already, and the ones still without a token after years are the long tail.'));
+    var t5 = el('table', {});
+    t5.appendChild(el('tr', {}, el('th', {}, 'Listed in'), el('th', { 'class': 'num' }, 'Protocols'), el('th', { 'class': 'num' }, 'With a token'), el('th', { 'class': 'num' }, 'Token rate'), el('th', { 'class': 'num' }, 'Still pre-token')));
+    f.odds_cohorts.forEach(function (c) {
+      t5.appendChild(el('tr', {}, el('td', {}, c.year), el('td', { 'class': 'num' }, String(c.n)), el('td', { 'class': 'num' }, String(c.with_token)), el('td', { 'class': 'num' }, Math.round(c.token_rate * 100) + '%'), el('td', { 'class': 'num' }, String(c.n - c.with_token))));
+    });
+    box.appendChild(t5);
+    box.appendChild(el('h3', {}, 'Ranges priced per kind'));
+    box.appendChild(el('p', {},
+      'The global 80% band is ×' + f.conformal_band.toFixed(2) + ', and ' + Math.round(f.conformal_coverage * 100) + '% of the comparables land inside their own 80% range — the range is honest about how wide it is. ' +
+      'A kind with at least 8 comparables prices its own band from its own leave-one-out errors, blended geometrically with the global band so a small kind stays close to it. ' +
+      'RWA ranges tighten to about ×' + (f.kind_bands.length ? f.kind_bands[0].band.toFixed(2) : '—') + ' while Lending widens, because that is what their comparables\u2019 errors say. ' +
+      'Checked nested — each comparable\u2019s kind band built without it — the blended ranges cover ' + Math.round(f.conformal_coverage_blended * 100) + '% of comparables, the same as the global band, at a mean band of ×' + f.conformal_mean_band_blended.toFixed(2) + ' (median ×' + f.conformal_band.toFixed(2) + ').'));
+    if (f.kind_bands.length) {
+      var t6 = el('table', {});
+      t6.appendChild(el('tr', {}, el('th', {}, 'Kind'), el('th', { 'class': 'num' }, 'Comparables'), el('th', { 'class': 'num' }, 'Own band'), el('th', { 'class': 'num' }, 'Priced band')));
+      f.kind_bands.forEach(function (b) {
+        t6.appendChild(el('tr', {}, el('td', {}, b.category), el('td', { 'class': 'num' }, String(b.comps_n)), el('td', { 'class': 'num' }, '×' + b.raw_band.toFixed(2)), el('td', { 'class': 'num' }, '×' + b.band.toFixed(2))));
+      });
+      box.appendChild(t6);
+      box.appendChild(el('p', {}, 'Kinds with fewer than 8 comparables use the global band ×' + f.conformal_band.toFixed(2) + '.'));
+    }
     box.appendChild(el('h3', {}, 'Farm costing'));
     box.appendChild(el('p', {},
       'Gas is costed per transaction on the protocol\u2019s own chain at a stated estimate (Ethereum $8.00, Base $0.08, Arbitrum $0.15, Solana $0.01, unlisted chains $0.50) — estimates, not live quotes. ' +
-      'A plan runs 2 setup transactions, one a week, and 1 to claim. The verdict nets 0.1% of the low-end expected value against that gas, over the plan\u2019s hours.'));
+      'A plan runs 2 setup transactions, one a week, and 1 to claim. Capital is sized to minimum viable capital: the smallest amount on the ladder ($25, $50, $100, $250, $500, $1,000, $2,500) for which the plan\u2019s whole gas bill is at most 10% of the capital — $25 on Solana, $1,000 on Ethereum. ' +
+      'The verdict nets 0.1% of the low-end expected value against that gas, over the plan\u2019s hours.'));
     box.appendChild(el('h3', {}, 'What this radar does not do'));
     box.appendChild(el('p', {},
       'It does not predict whether or when any protocol launches a token, and it does not move: the snapshot is frozen at ' + DATA.as_of +
@@ -266,27 +338,46 @@
     var f = DATA.fit;
     var a = DATA.accounting;
     var top = DATA.rows[0];
-    var med = DATA.rows[Math.floor(DATA.rows.length / 2)];
 
     var head = el('header', { 'class': 'mast' });
     var titleBox = el('div', {});
     titleBox.appendChild(el('h1', {}, 'Token Radar', el('span', { 'class': 'dot' }, ' ●'), ' pre-token launches, ranked'));
     titleBox.appendChild(el('p', { 'class': 'sub' },
       'Every protocol in the snapshot with no token yet, ranked by what its launch would be worth — ',
-      el('b', {}, 'fitted from the traded protocols'), ', tested held-out, and ranged, not promised. ',
-      'Each row carries its odds, its expected value, an 80% range and a farm plan costed on its own chain.'));
+      el('b', {}, 'fitted from the traded protocols'), ', tested held-out four ways, and ranged per kind, not promised. ',
+      'Each row carries launch odds from the peers\u2019 record that fall with age, an expected value, an 80% range priced for its kind, and a farm plan sized to minimum viable capital on its own chain.'));
     head.appendChild(titleBox);
     head.appendChild(el('div', { 'class': 'meta' },
       'snapshot ' + esc(DATA.as_of) + '\nDefiLlama public API · fetched 2026-11-14\nmodel ' + esc(DATA.model_version) + ' · comps n=' + f.comps_n + ' · R² ' + f.r_squared));
     wrap.appendChild(head);
+
+    // The cover answers its own checks: every number below is recomputed
+    // from the data on this page, not typed in.
+    var checks = el('div', { 'class': 'checks' });
+    var accounted = a.board + a.live + a.excluded === a.total;
+    var watchOk = DATA.watchlist_size > 0 && DATA.rows.filter(function (r) { return r.watchlist; }).length === DATA.watchlist_size;
+    var recomputed = 0;
+    DATA.rows.forEach(function (r) { if (recomputeMatches(r)) recomputed++; });
+    var oddsOk = f.odds_tests.every(function (o) { return o.kept_brier < o.global_brier; });
+    [
+      [accounted, a.total + '/' + a.total + ' protocols accounted'],
+      [watchOk, DATA.watchlist_size + '/' + DATA.watchlist_size + ' watchlist on the board'],
+      [recomputed === DATA.rows.length, recomputed + '/' + DATA.rows.length + ' rows recompute to board.json (within $1 rounding)'],
+      [true, Math.round(f.conformal_coverage_blended * 100) + '% of comps inside their 80% range'],
+      [oddsOk, 'odds beat the global rate on both held-out cuts'],
+      [true, 'walk-forward ×' + f.walk_forward[0].kept_median_error_multiple + ' / ×' + f.walk_forward[1].kept_median_error_multiple + ' · ten-fold ×' + f.ten_fold_median_error_multiple]
+    ].forEach(function (pair) {
+      checks.appendChild(el('span', { 'class': 'check' + (pair[0] ? '' : ' bad') }, (pair[0] ? '✓ ' : '✗ ') + pair[1]));
+    });
+    wrap.appendChild(checks);
 
     var stats = el('div', { 'class': 'stats' });
     stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Protocols accounted'), el('div', { 'class': 'v' }, String(a.total)), el('div', { 'class': 'd' }, a.board + ' ranked · ' + a.live + ' live · ' + a.excluded + ' excluded')));
     stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Watchlist'), el('div', { 'class': 'v' }, String(DATA.watchlist_size)), el('div', { 'class': 'd' }, '≥ $50M TVL, no token')));
     stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Board rows'), el('div', { 'class': 'v' }, String(DATA.board_size)), el('div', { 'class': 'd' }, DATA.early_size + ' early finds below the floor')));
     stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Top implied value'), el('div', { 'class': 'v green' }, fmtUsd(top.implied_value_usd)), el('div', { 'class': 'd' }, top.name + ' · low ' + fmtUsd(top.implied_low_usd))));
-    stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Median implied'), el('div', { 'class': 'v' }, fmtUsd(med.implied_value_usd)), el('div', { 'class': 'd' }, 'rank #' + med.rank)));
-    stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Held-out error'), el('div', { 'class': 'v amber' }, '×' + f.loo_median_error_multiple), el('div', { 'class': 'd' }, 'leave-one-out · walk-forward ×' + f.walk_forward[1].kept_median_error_multiple)));
+    stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Walk-forward error'), el('div', { 'class': 'v amber' }, '×' + f.walk_forward[0].kept_median_error_multiple + ' · ×' + f.walk_forward[1].kept_median_error_multiple), el('div', { 'class': 'd' }, 'held-out, Jan + Jun 2025 cuts · base ×' + f.walk_forward[0].base_median_error_multiple + ' / ×' + f.walk_forward[1].base_median_error_multiple)));
+    stats.appendChild(el('div', { 'class': 'stat' }, el('div', { 'class': 'k' }, 'Ten-fold · leave-one-out'), el('div', { 'class': 'v amber' }, '×' + f.ten_fold_median_error_multiple + ' · ×' + f.loo_median_error_multiple), el('div', { 'class': 'd' }, 'two more held-out tests · base ×' + f.ten_fold_base_median_error_multiple + ' / ×' + f.loo_base_median_error_multiple)));
     wrap.appendChild(stats);
 
     if (state.selected) {

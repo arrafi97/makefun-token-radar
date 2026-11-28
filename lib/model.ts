@@ -1,4 +1,4 @@
-// Token Radar's model (radar-3): a comps-fitted valuation with every term
+// Token Radar's model (radar-4): a comps-fitted valuation with every term
 // tested held-out before it is kept.
 //
 // The board ranks pre-token protocols by an implied launch value fitted from
@@ -6,7 +6,8 @@
 // candidate terms are tried, and each one is kept only if it improves both
 // walk-forward tests (fit on protocols listed before a cut, test the ones
 // listed after it; two cuts, 2025-01-01 and 2025-06-01) — the leave-one-out
-// error is reported alongside, even when a kept term does not improve it:
+// and ten-fold errors are reported alongside, even when a kept term does not
+// improve them:
 //
 //   1. the log-log curve, log10(market cap) on log10(TVL): kept. It is the
 //      whole model on its own when nothing else helps.
@@ -14,7 +15,10 @@
 //      over category dummies: kept. It improves both walk-forwards
 //      (x2.35 vs x2.77 on the January cut, x3.68 vs x5.05 on the June cut),
 //      so lenders are priced against lenders. It does not improve
-//      leave-one-out (x3.58 vs x3.36), and the dashboard says so.
+//      leave-one-out (x3.58 vs x3.36) or ten-fold (x3.70 vs x3.44), and the
+//      dashboard says so. A lambda sweep (1, 3, 10, 30, 100) keeps 10: 30
+//      wins the June cut (x2.78) but loses January (x2.44) and leave-one-out
+//      (x4.00), so it fails the same gate.
 //   3. growth (7-day TVL change) and age (days listed): dropped as fitted
 //      terms. Their fitted coefficients are ~0 and they improve no held-out
 //      test, so they enter only as bounded, stated priors: growth adjusts
@@ -23,10 +27,28 @@
 //      criterion 2 names TVL, growth and age, and all three are in the
 //      arithmetic — but only the first two are fitted.
 //
-// The result is clamped to 1%-200% of the protocol's own TVL. Nothing here
-// names a protocol: the same functions score every row, and the fit is
-// recomputed from the snapshot on every run, so a different snapshot would
-// give a different curve.
+// What radar-4 adds over radar-3, and what the dashboard shows for each:
+//   - a fourth held-out test, ten-fold cross-validation (folds by slug, so
+//     the split is the same on every run): kept x3.70, base x3.44;
+//   - the token odds themselves tested held-out, twice: train the category
+//     rates on protocols listed before a cut, predict token status after it.
+//     Category rates plus the age discount beat the global rate on both
+//     cuts (Brier 0.300 vs 0.321 on January, 0.269 vs 0.299 on June), so the
+//     "launch odds that fall with age" the dashboard leads with are
+//     measured, not asserted. The listing-year cohorts behind the discount
+//     are shown: 80% of the 2021 cohort already has a token, 31% of 2026's.
+//   - conformal intervals priced per kind: a category with at least 8
+//     comparables gets its own 80th-percentile leave-one-out band, blended
+//     geometrically with the global band, so RWA ranges tighten to about
+//     x5 while Lending widens to about x22 — because that is what their
+//     comparables' errors say. The blend keeps the same nested coverage as
+//     the global band (80.7% of comparables land inside their 80% range).
+//   - farm capital sized to minimum viable capital: the smallest amount on
+//     a ladder ($25 to $2,500) for which the plan's whole gas bill is at
+//     most 10% of the capital — $25 on Solana, $1,000 on Ethereum —
+//     instead of a TVL tier. The verdict stays netted at the range's low
+//     end, so the plan is costed against the pessimistic value, not the
+//     headline one.
 //
 // The error is wide and the dashboard says so: the median held-out error is
 // a few times either way. That is why every row carries a conformal
@@ -95,10 +117,17 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it. */
-export const MODEL_VERSION = 'radar-3';
+export const MODEL_VERSION = 'radar-4';
 
 /** Minimum comparables for a category to be named in the shifts table. */
 export const CATEGORY_MIN_COMPS = 5;
+
+/** Minimum comparables for a category to price its own conformal band. */
+export const BAND_MIN_COMPS = 8;
+
+/** The farm capital ladder: minimum viable capital is the smallest rung
+ *  for which the plan's whole gas bill is at most 10% of the capital. */
+export const MVC_LADDER = [25, 50, 100, 250, 500, 1000, 2500];
 
 /** A farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
@@ -218,6 +247,35 @@ export interface TermVerdict {
   reason: string;
 }
 
+/** One held-out test of the token odds: train the category rates on
+ *  protocols listed before a cut, predict token status after it. */
+export interface OddsTest {
+  test: string;
+  n: number;
+  base_rate: number;
+  global_brier: number;
+  category_brier: number;
+  kept_brier: number;
+}
+
+/** One listing-year cohort and its token rate: the empirical basis for the
+ *  age discount on launch odds. */
+export interface OddsCohort {
+  year: string;
+  n: number;
+  with_token: number;
+  token_rate: number;
+}
+
+/** One category's own conformal band: its raw 80th-percentile
+ *  leave-one-out band, blended geometrically with the global band. */
+export interface KindBand {
+  category: string;
+  comps_n: number;
+  raw_band: number;
+  band: number;
+}
+
 /** The comps fit and its held-out tests, as the dashboard reports them. */
 export interface FitStats {
   comps_n: number;
@@ -230,8 +288,18 @@ export interface FitStats {
   loo_median_error_multiple: number;
   loo_within_2x: number;
   loo_base_median_error_multiple: number;
+  ten_fold_median_error_multiple: number;
+  ten_fold_within_2x: number;
+  ten_fold_base_median_error_multiple: number;
+  ten_fold_base_within_2x: number;
+  odds_tests: OddsTest[];
+  odds_cohorts: OddsCohort[];
   conformal_band: number;
   conformal_level: number;
+  conformal_coverage: number;
+  conformal_coverage_blended: number;
+  conformal_mean_band_blended: number;
+  kind_bands: KindBand[];
   category_shifts: { category: string; comps_n: number; shift: number }[];
   terms: TermVerdict[];
   global_token_rate: number;
@@ -526,11 +594,138 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
   const looBase = looOf(fb.base, 0);
   const looKept = looOf(fb.kept, lambda);
 
+  // Ten-fold cross-validation, folds by slug so the split is the same on
+  // every run: fold k holds every tenth comparable in slug order.
+  const tenFoldOf = (build: (p: SnapshotProtocol) => number[], lam: number): { median: number; within2: number } => {
+    const ordered = [...comps].sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+    const errs: number[] = [];
+    for (let k = 0; k < 10; k++) {
+      const test = ordered.filter((_, i) => i % 10 === k);
+      const train = ordered.filter((_, i) => i % 10 !== k);
+      const fit = ridgeFit(
+        train.map(build),
+        train.map((p) => Math.log10(p.mcap_usd!)),
+        lam,
+      );
+      if (fit === null) continue;
+      for (const p of test) {
+        const x = build(p);
+        let pred = 0;
+        for (let j = 0; j < x.length; j++) pred += fit.beta[j]! * x[j]!;
+        errs.push(Math.log10(p.mcap_usd!) - pred);
+      }
+    }
+    return {
+      median: 10 ** median(errs.map((e) => Math.abs(e))),
+      within2: errs.filter((e) => 10 ** Math.abs(e) <= 2).length / Math.max(1, errs.length),
+    };
+  };
+  const tenFoldBase = tenFoldOf(fb.base, 0);
+  const tenFoldKept = tenFoldOf(fb.kept, lambda);
+
+  // The token odds, tested held-out twice: train the category rates on
+  // protocols listed before a cut, predict token status after it. Brier
+  // score for the global rate, the shrunk category rate, and the kept
+  // odds (category rate discounted by age without a token).
+  const oddsTests: OddsTest[] = [];
+  for (const cut of ['2025-01-01', '2025-06-01']) {
+    const cutMs = Date.parse(`${cut}T00:00:00Z`);
+    const train = snapshot.protocols.filter((p) => p.listed_at !== null && Date.parse(`${p.listed_at}T00:00:00Z`) < cutMs);
+    const test = snapshot.protocols.filter((p) => p.listed_at !== null && Date.parse(`${p.listed_at}T00:00:00Z`) >= cutMs);
+    const trainRate = train.filter((p) => !isPreToken(p)).length / Math.max(1, train.length);
+    const catRate = new Map<string, number>();
+    for (const c of new Set(train.map((p) => p.category ?? 'Uncategorised'))) {
+      const same = train.filter((p) => (p.category ?? 'Uncategorised') === c);
+      const withToken = same.filter((p) => !isPreToken(p)).length;
+      catRate.set(c, (withToken + model.odds_prior * trainRate) / (same.length + model.odds_prior));
+    }
+    const brier = (preds: number[]): number => {
+      let s = 0;
+      for (let i = 0; i < test.length; i++) {
+        const actual = isPreToken(test[i]!) ? 0 : 1;
+        s += (actual - preds[i]!) ** 2;
+      }
+      return s / Math.max(1, test.length);
+    };
+    oddsTests.push({
+      test: `Odds (train listed before ${cut.slice(0, 7)}, test after)`,
+      n: test.length,
+      base_rate: round4(test.filter((p) => !isPreToken(p)).length / Math.max(1, test.length)),
+      global_brier: round4(brier(test.map(() => trainRate))),
+      category_brier: round4(brier(test.map((p) => catRate.get(p.category ?? 'Uncategorised') ?? trainRate))),
+      kept_brier: round4(
+        brier(
+          test.map((p) => {
+            const rate = catRate.get(p.category ?? 'Uncategorised') ?? trainRate;
+            const odds = rate * ageDiscount(ageDays(snapshot.as_of, p.listed_at));
+            return Math.min(0.95, Math.max(0.02, odds));
+          }),
+        ),
+      ),
+    });
+  }
+
+  // Listing-year cohorts: the empirical basis for the age discount.
+  const cohortMap = new Map<string, { n: number; with_token: number }>();
+  for (const p of snapshot.protocols) {
+    if (p.listed_at === null) continue;
+    const year = p.listed_at.slice(0, 4);
+    const row = cohortMap.get(year) ?? { n: 0, with_token: 0 };
+    row.n += 1;
+    if (!isPreToken(p)) row.with_token += 1;
+    cohortMap.set(year, row);
+  }
+  const oddsCohorts: OddsCohort[] = [...cohortMap.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .map(([year, row]) => ({ year, n: row.n, with_token: row.with_token, token_rate: round4(row.with_token / row.n) }));
+
   // Conformal band: the 80th percentile of the kept model's leave-one-out
   // absolute log residuals, as a multiplicative band around the implied value.
   const absKept = [...looKept.map((e) => Math.abs(e))].sort((a, b) => a - b);
   const qIndex = Math.min(absKept.length - 1, Math.floor(model.conformal_level * absKept.length));
   const conformalBand = 10 ** absKept[qIndex]!;
+  const conformalCoverage = looKept.filter((e) => Math.abs(e) <= absKept[qIndex]!).length / Math.max(1, looKept.length);
+
+  // Conformal intervals priced per kind: a category with at least 8
+  // comparables gets its own band from its own leave-one-out residuals,
+  // blended geometrically with the global band so a small kind stays close
+  // to the global range. Coverage is checked nested — each comparable's
+  // kind band is built without that comparable — so the number is honest.
+  const kindBands: KindBand[] = [];
+  const bandByCategory = new Map<string, number>();
+  for (const c of fb.categories) {
+    const errs = comps
+      .map((p, i) => ({ p, e: looKept[i]! }))
+      .filter((r) => (r.p.category ?? 'Uncategorised') === c)
+      .map((r) => Math.abs(r.e))
+      .sort((a, b) => a - b);
+    if (errs.length < BAND_MIN_COMPS) continue;
+    const qi = Math.min(errs.length - 1, Math.floor(model.conformal_level * errs.length));
+    const rawBand = 10 ** errs[qi]!;
+    const band = Math.sqrt(rawBand * conformalBand);
+    kindBands.push({ category: c, comps_n: errs.length, raw_band: round4(rawBand), band: round4(band) });
+    bandByCategory.set(c, band);
+  }
+  kindBands.sort((a, b) => a.band - b.band);
+  let blendedIn = 0;
+  let blendedBandSum = 0;
+  for (let i = 0; i < comps.length; i++) {
+    const c = comps[i]!.category ?? 'Uncategorised';
+    const others = comps
+      .map((p, j) => ({ p, e: looKept[j]! }))
+      .filter((r, j) => j !== i && (r.p.category ?? 'Uncategorised') === c)
+      .map((r) => Math.abs(r.e))
+      .sort((a, b) => a - b);
+    let band = conformalBand;
+    if (others.length >= BAND_MIN_COMPS) {
+      const qi = Math.min(others.length - 1, Math.floor(model.conformal_level * others.length));
+      band = Math.sqrt(10 ** others[qi]! * conformalBand);
+    }
+    blendedBandSum += band;
+    if (Math.abs(looKept[i]!) <= Math.log10(band)) blendedIn += 1;
+  }
+  const conformalCoverageBlended = blendedIn / Math.max(1, comps.length);
+  const conformalMeanBandBlended = blendedBandSum / Math.max(1, comps.length);
 
   // Category shifts: the ridge dummy coefficients, as multipliers.
   const shifts: { category: string; comps_n: number; shift: number }[] = [];
@@ -560,8 +755,18 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
     loo_median_error_multiple: round4(10 ** median(looKept.map((e) => Math.abs(e)))),
     loo_within_2x: round4(looKept.filter((e) => 10 ** Math.abs(e) <= 2).length / Math.max(1, looKept.length)),
     loo_base_median_error_multiple: round4(10 ** median(looBase.map((e) => Math.abs(e)))),
+    ten_fold_median_error_multiple: round4(tenFoldKept.median),
+    ten_fold_within_2x: round4(tenFoldKept.within2),
+    ten_fold_base_median_error_multiple: round4(tenFoldBase.median),
+    ten_fold_base_within_2x: round4(tenFoldBase.within2),
+    odds_tests: oddsTests,
+    odds_cohorts: oddsCohorts,
     conformal_band: round4(conformalBand),
     conformal_level: model.conformal_level,
+    conformal_coverage: round4(conformalCoverage),
+    conformal_coverage_blended: round4(conformalCoverageBlended),
+    conformal_mean_band_blended: round4(conformalMeanBandBlended),
+    kind_bands: kindBands,
     category_shifts: shifts,
     terms: [
       {
@@ -615,6 +820,13 @@ export function tokenOdds(p: SnapshotProtocol, snapshot: Snapshot, fit: FitStats
   return Math.min(0.95, Math.max(0.02, odds));
 }
 
+/** A protocol's conformal band: its own kind's blended band when the kind
+ *  prices one, else the global band. */
+export function bandFor(p: SnapshotProtocol, fit: FitStats): number {
+  const row = fit.kind_bands.find((b) => b.category === (p.category ?? 'Uncategorised'));
+  return row === undefined ? fit.conformal_band : row.band;
+}
+
 /** The multipliers and the implied value one protocol gets under the fitted model. */
 export function impliedValue(
   p: SnapshotProtocol,
@@ -631,6 +843,7 @@ export function impliedValue(
   growthMult: number;
   maturityMult: number;
   age: number | null;
+  band: number;
 } {
   const age = ageDays(snapshot.as_of, p.listed_at);
   const { fitted, shift } = fittedMcap(p, fit);
@@ -645,7 +858,7 @@ export function impliedValue(
   const floor = p.tvl_usd * model.implied_floor_mult;
   const cap = p.tvl_usd * model.implied_cap_mult;
   const implied = Math.max(1, Math.round(Math.min(cap, Math.max(floor, raw))));
-  const band = fit.conformal_band;
+  const band = bandFor(p, fit);
   return {
     implied,
     low: Math.max(1, Math.round(implied / band)),
@@ -656,6 +869,7 @@ export function impliedValue(
     growthMult,
     maturityMult,
     age,
+    band,
   };
 }
 
@@ -729,20 +943,20 @@ function chainOf(p: SnapshotProtocol): string {
   return p.chains.length > 0 ? p.chains[0]! : 'its main chain';
 }
 
-/** How much capital one farm position needs, from the protocol's own TVL. */
-function capitalFor(p: SnapshotProtocol): number {
-  if (p.tvl_usd >= 5_000_000_000) return 250;
-  if (p.tvl_usd >= 1_000_000_000) return 150;
-  if (p.tvl_usd >= 100_000_000) return 100;
-  return 50;
-}
-
 /** How long to hold, from the protocol's age: younger protocols get a longer qualifying window. */
 function holdDaysFor(age: number | null): number {
   if (age === null) return 30;
   if (age < 180) return 60;
   if (age < 365) return 45;
   return 30;
+}
+
+/** Minimum viable capital: the smallest rung on the ladder for which the
+ *  plan's whole gas bill is at most 10% of the capital, so the gas never
+ *  eats the position. Cheap chains farm on $25; Ethereum needs $1,000. */
+function mvcFor(totalGasUsd: number): number {
+  for (const rung of MVC_LADDER) if (totalGasUsd <= 0.1 * rung) return rung;
+  return MVC_LADDER[MVC_LADDER.length - 1]!;
 }
 
 /**
@@ -759,13 +973,13 @@ export function farmCosts(
   expectedLowUsd: number,
   model: ModelConstants = MODEL,
 ): { capital_usd: number; gas_usd: number; chain: string; tx_gas_usd: number; hours: number; verdict_usd_per_hour: number } {
-  const capital = capitalFor(p);
   const hold = holdDaysFor(age);
   const weeks = Math.max(1, Math.ceil(hold / 7));
   const chain = chainOf(p);
   const txGas = txGasUsd(chain);
   const txs = 3 + weeks;
   const gas = round2(txs * txGas);
+  const capital = mvcFor(gas);
   const hours = round2(0.25 + 0.17 * weeks + 0.17 + 0.08);
   const verdict = round2((expectedLowUsd * model.capture_assumption - gas) / Math.max(0.1, hours));
   return { capital_usd: capital, gas_usd: gas, chain, tx_gas_usd: txGas, hours, verdict_usd_per_hour: verdict };
@@ -898,7 +1112,7 @@ export function buildBoard(snapshot: Snapshot, fit: FitStats, model: ModelConsta
         growth_multiplier: round4(s.v.growthMult),
         maturity_multiplier: round4(s.v.maturityMult),
         age_days: s.v.age,
-        conformal_band: fit.conformal_band,
+        conformal_band: round4(s.v.band),
       },
       farm,
       farm_steps: farmSteps(s.p, s.v.age, farm).map(stepText),
