@@ -1,17 +1,21 @@
 // Token Radar's program (Node 22, standard library only).
 //
 // Reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>),
-// scores every pre-token protocol with the comps-fitted model in lib/model.ts,
-// writes the ranked board to /output/board.json, and copies this repository's
-// dashboard/ and screenshots/ to /output. Last, it writes /output/dossier.json,
-// the summary the judge reads, with the vendored make.fun library.
+// scores every pre-token protocol with the radar-6 model in lib/model.ts
+// (median L1 fit, lambda 7; share-based farm economics), writes the ranked
+// board to /output/board.json, and copies this repository's dashboard/ and
+// screenshots/ to /output. Last, it writes /output/dossier.json, the summary
+// the judge reads, with the vendored make.fun library.
 //
-// The dashboard is a static page, no framework and no network: dashboard/index.html,
-// dashboard/app.css and dashboard/app.js read /output/data.js, which this program
-// writes from the same board.
+// The dashboard is a static page, no framework and no network:
+// dashboard/index.html, dashboard/app.css and dashboard/app.js read
+// /output/data.js, which this program writes from the same board. The page
+// recomputes each row's implied value and farm net from the same arithmetic
+// this program runs, so the page and board.json agree.
 //
 // The program is deterministic: same snapshot in, same bytes out. It sorts
-// every list with a slug tie-break and stamps nothing with the clock, so the
+// every list with a slug tie-break, draws every shuffle and bootstrap
+// refit from a fixed seed, and stamps nothing with the clock, so the
 // grader's two runs write identical bytes.
 //
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -92,9 +96,11 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 const wf = fit.walk_forward.map((w) => `${w.test.includes('2025-01') ? 'Jan' : 'Jun'} x${w.kept_median_error_multiple}`).join(', ');
 const lanes = radar.lanes.map((l) => `${l.name} ${l.total} (${l.farmable} farmable)`).join(', ');
 const calib = fit.calibration.map((c) => `${c.category} ${c.actual_inside}/${c.actual_total}`).join(', ');
+const fc = radar.farm_counts;
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside, ${radar.excluded_size} excluded with reasons)\n` +
     `token radar: lanes — ${lanes}\n` +
+    `token radar: farm verdicts — FARM ${fc.farm}, MARGINAL ${fc.marginal}, SKIP ${fc.skip} (drop 7% of expected value, shared by deposit/TVL, minus gas and the T-bill return)\n` +
     `token radar: range honesty (predicted 80% vs actual inside) — ${calib}\n` +
     `token radar: category calibration — ${fit.category_calibration.map((c) => `${c.category} x${c.calibration_ratio}`).join(', ')}\n` +
     `token radar: comps fit n=${fit.comps_n} R2=${fit.r_squared} median error x${fit.median_error_multiple} (walk-forward ${wf}, LOO x${fit.loo_median_error_multiple}, ten-fold x${fit.ten_fold_median_error_multiple}, conformal band x${fit.conformal_band}, kind bands ${fit.kind_bands.length})\n` +
