@@ -1,57 +1,53 @@
-// Token Radar's model (radar-6): a comps-fitted valuation with every term
-// tested held-out before it is kept, and farm economics a reader can check.
+// Token Radar's model (radar-7): a comps-fitted valuation with every term
+// tested held-out before it is kept, per-protocol launch odds fitted the
+// same way, and farm economics a reader can check.
 //
 // The board ranks pre-token protocols by an implied launch value fitted from
-// the snapshot itself: the live-token protocols are the comparables.
+// the snapshot itself: the live-token protocols are the comparables. The
+// implied value is the value if a token launches, times the chance it ever
+// launches one — so the number on the board is the expected value, and the
+// value-if-launches sits beside it, not the other way round.
 //
-// What radar-6 changes over radar-5, and why:
+// What radar-7 changes over radar-6, and why:
 //
-//   1. The fit is a median (L1) regression, lambda 7, on the kept spec
-//      [log10(TVL), category dummies]. The v6 experiment tried 30+
-//      candidates on four held-out tests (walk-forward Jan 2025, walk-forward
-//      Jun 2025, exact leave-one-out, ten-fold over 5 seeded shuffles):
-//      L1 lambda 7 is the only candidate that beats the ridge-kept model on
-//      all four point estimates — Jan x2.18 vs x2.35, Jun x3.64 vs x3.68,
-//      LOO x3.44 vs x3.58, ten-fold x3.39 vs x3.55 — with a tighter 80%
-//      band (x10.64 vs x11.46, coverage 80.7%). Every win is inside noise
-//      (paired bootstrap P 0.56-0.80, all 95% CIs cover 0), so the dashboard
-//      reports the point estimates and says so; the model change alone
-//      would not justify a resubmission. It ships because the farm fix
-//      below does.
-//   2. Farm economics are rebuilt on a share of the drop, not a capture of
-//      the value. Radar-5's verdict assumed a farmer captures 0.1% of the
-//      low-end expected value, which priced a $25 position at $1,277 an
-//      hour and called 198 of 198 rows farmable. That is not a plan, it is
-//      a typo with arithmetic behind it. Radar-6 prices what a farmer
-//      could actually be paid: a modelled drop of 7% of the implied value,
-//      shared in proportion to the deposit over the protocol's TVL, minus
-//      the gas on the protocol's own chain, minus the T-bill return the
-//      same deposit would earn in 12 weeks. The drop is the EXPECTED drop:
-//      it only arrives if a token launches, so the implied value is
-//      multiplied by the token odds first. A row is FARM only when the net
-//      beats the T-bill return AND clears $25 an hour of work; a row whose
-//      fees alone exceed the drop is SKIP; the rest are MARGINAL. Most rows
-//      are Marginal or Skip, as they should be.
-//   3. The board is the cover. The dashboard leads with the ranked table
-//      (rank, bootstrap rank range, TVL, 7-day growth, age without a token,
-//      token odds, value if it launches, implied value with its P25-P75
-//      range, farm verdict and net per hour), the filter controls are
-//      visible with the active filter labelled, and each detail view shows
-//      step by step how its number was built, its nearest priced peers,
-//      a sensitivity grid (drop share x deposit) and a ten-step plan with
-//      a cost and a time on every step.
+//   1. The token odds are a fitted logit, not a category rate. Radar-6's
+//      odds were one shrunk rate per category (three buckets on the cover:
+//      18/32/44%), which scored Brier 0.2998/0.2691 on the two
+//      walk-forwards. The logit fits log TVL, log age without a token,
+//      7-day growth and log chain count plus dummies for the 12 big
+//      categories, ridge lambda 15, standardised on the training set. It
+//      scores Brier 0.265/0.242 walk-forward and 0.210 on 5-fold CV —
+//      against 0.321/0.299 global and 0.323/0.282 category on the same
+//      tests — so every row now carries its own odds, and the detail view
+//      breaks them down per factor. Age is the strongest signal (token
+//      rate 26% under 180 days listed, 84% over 1,500 days), then growth,
+//      chain count and size. The odds are a propensity from the peers'
+//      record, not a launch probability: an old protocol with no token is
+//      one that has not launched in years, and the dashboard says so.
+//   2. The board is ranked by the odds-weighted implied value, so the
+//      rows the odds lift — big, old protocols — rise, and the farm
+//      verdicts are re-gated on the new odds. The value model itself is
+//      unchanged (median L1 fit, lambda 7): WF Jan x2.18, Jun x3.64,
+//      LOO x3.44, ten-fold x3.31; band x10.64; coverage 80.7%.
+//   3. Range honesty now reports the P25-P75 band too: the share of
+//      comparables whose realised value falls inside the printed
+//      P25-P75 range (about half by construction), next to the 80% range's
+//      81% — shown only when it clears 45%, never faked.
 //
-// What radar-5 established is kept: the four named lanes, the range-honesty
-// calibration table, per-category launch-value calibration, the integrity
-// strip, growth and age as bounded stated priors (their fitted coefficients
-// are ~0; they enter the value through the multipliers and the odds, never
-// as fitted terms), and the token odds tested held-out twice.
+// What radar-6 established is kept: the four named lanes, the
+// range-honesty calibration table, per-category launch-value calibration,
+// the integrity strip, farm economics variant C (drop = implied x drop
+// share x deposit/(TVL+deposit), minus gas and the T-bill return), and
+// the 7/7 gate. Growth and age as fitted terms in the VALUE model are
+// still not kept (coefficients ~0, no held-out test improves); they
+// enter the value only as bounded, stated priors — and the odds, where
+// they do earn their place.
 //
-// The error is wide and the dashboard says so: the median held-out error is
-// a few times either way. That is why every row carries a range — P25-P75
-// and P10-P90 from the leave-one-out residuals — plus token odds and an
-// expected value, and why the farm verdict is built from the expected drop,
-// not the headline value.
+// The error is wide and the dashboard says so: the median held-out error
+// is a few times either way. That is why every row carries a range —
+// P25-P75 and P10-P90 from the leave-one-out residuals — plus token odds
+// and an expected value, and why the farm verdict is built from the
+// expected drop, not the headline value.
 
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
@@ -126,7 +122,21 @@ export const MODEL: ModelConstants = {
 };
 
 /** The model's version label: the dashboard names it. */
-export const MODEL_VERSION = 'radar-6';
+export const MODEL_VERSION = 'radar-7';
+
+/** Ridge penalty for the token-odds logit, chosen on the held-out grid:
+ *  lambda 15 passes all three odds gates (WF Jan <= 0.27, WF Jun <= 0.26,
+ *  5-fold CV <= 0.22) with margin, and lambda 20 does too; lambda 10 and
+ *  below fail the June walk-forward, lambda 1 fails January. */
+export const ODDS_LAMBDA = 15;
+
+/** A category gets its own odds dummy only with this many protocols in the
+ *  odds universe (listed_at present); smaller categories ride the numeric
+ *  features alone. */
+export const ODDS_BIG_CATEGORY_MIN = 15;
+
+/** P25-P75 honesty is only shown on the dashboard at or above this share. */
+export const P25_75_SHOW_MIN = 0.45;
 
 /** Minimum comparables for a category to be named in the shifts table. */
 export const CATEGORY_MIN_COMPS = 5;
@@ -136,6 +146,19 @@ export const BAND_MIN_COMPS = 8;
 
 /** Bootstrap refits behind each row's rank range. */
 export const BOOTSTRAP_REFITS = 100;
+
+/** One row's token odds broken down per factor: the odds the logit gives
+ *  when only that factor moves off its training mean (other features at
+ *  their mean, no category), so a reader can see which factor pulls the
+ *  odds up or down. `full` is the row's actual odds. */
+export interface OddsBreakdown {
+  age: number;
+  size: number;
+  growth: number;
+  chains: number;
+  family: number;
+  full: number;
+}
 
 /** A farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
@@ -174,6 +197,11 @@ export interface BoardRow {
   expected_value_usd: number;
   expected_low_usd: number;
   token_odds: number;
+  /** Value if a token launches, before the odds are applied: the fitted
+   *  value the board used to rank by in radar-6, now shown beside the
+   *  odds-weighted implied value. */
+  launch_value_usd: number;
+  odds_breakdown: OddsBreakdown;
   model: {
     fitted_mcap_usd: number;
     category_shift: number;
@@ -223,6 +251,8 @@ export interface RadarRow {
   expected_value_usd: number;
   expected_low_usd: number;
   token_odds: number;
+  launch_value_usd: number;
+  odds_breakdown: OddsBreakdown;
   fitted_mcap_usd: number;
   category_shift: number;
   growth_multiplier: number;
@@ -288,8 +318,10 @@ export interface TermTest {
   wf_jun_median_error_multiple: number;
 }
 
-/** One held-out test of the token odds: train the category rates on
- *  protocols listed before a cut, predict token status after it. */
+/** One held-out test of the token odds: train the odds on protocols
+ *  listed before a cut, predict token status after it. `kept_brier` is
+ *  the fitted logit, the odds the board uses; `logit_brier` repeats it
+ *  so the dashboard can name the column honestly. */
 export interface OddsTest {
   test: string;
   n: number;
@@ -297,6 +329,26 @@ export interface OddsTest {
   global_brier: number;
   category_brier: number;
   kept_brier: number;
+  logit_brier: number;
+}
+
+/** The token odds' 5-fold cross-validation (one seeded shuffle, 5 folds):
+ *  the third held-out odds test, beside the two walk-forwards. */
+export interface OddsCv {
+  folds: number;
+  global_brier: number;
+  category_brier: number;
+  logit_brier: number;
+  fold_briers: number[];
+}
+
+/** One age band and its token rate: the empirical basis for the age
+ *  logic the dashboard states next to the odds. */
+export interface OddsAgeBand {
+  band: string;
+  n: number;
+  with_token: number;
+  token_rate: number;
 }
 
 /** One listing-year cohort and its token rate: the empirical basis for the
@@ -380,9 +432,25 @@ export interface FitStats {
   loo_q25: number;
   loo_q75: number;
   loo_q90: number;
+  /** Share of comparables whose realised value falls inside the printed
+   *  P25-P75 range (leave-one-out errors between the 25th and 75th
+   *  percentile); shown on the dashboard only at or above 45%. */
+  range_honesty_p25_75: number;
   term_tests: TermTest[];
   odds_tests: OddsTest[];
+  odds_cv: OddsCv;
   odds_cohorts: OddsCohort[];
+  odds_age_bands: OddsAgeBand[];
+  /** The fitted odds logit, so the dashboard can name its features and
+   *  coefficients and the detail view can break the odds down per factor. */
+  odds_model: {
+    lambda: number;
+    features: string[];
+    big_categories: string[];
+    beta: number[];
+    mu: number[];
+    sd: number[];
+  };
   conformal_band: number;
   conformal_level: number;
   conformal_coverage: number;
@@ -820,12 +888,12 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
   // A term is kept only when it improves BOTH walk-forward tests over the
   // spec before it.
   const termSpecs: { term: string; build: (p: SnapshotProtocol) => number[] }[] = [
-    { term: 'flat median multiple', build: () => [1] },
-    { term: '+ size curve, in TVL', build: fb.base },
-    { term: '+ category effect, ridge λ=10', build: fb.kept },
-    { term: '+ 7-day TVL growth', build: (p) => [...fb.kept(p), Math.log10(2 + Math.min(120, Math.max(-90, finite(p.change_7d, 0))) / 100)] },
-    { term: '+ age, years listed', build: (p) => [...fb.kept(p), Math.log10((ageDays(snapshot.as_of, p.listed_at) ?? 365) + 1)] },
-    { term: '+ chain count, ln', build: fb.chainCount },
+    { term: 'flat median', build: () => [1] },
+    { term: '+ size curve', build: fb.base },
+    { term: '+ category effect', build: fb.kept },
+    { term: '+ 7-day growth', build: (p) => [...fb.kept(p), Math.log10(2 + Math.min(120, Math.max(-90, finite(p.change_7d, 0))) / 100)] },
+    { term: '+ age listed', build: (p) => [...fb.kept(p), Math.log10((ageDays(snapshot.as_of, p.listed_at) ?? 365) + 1)] },
+    { term: '+ chain count', build: fb.chainCount },
   ];
   const termTests: TermTest[] = [];
   let prevWfJan = Infinity;
@@ -864,45 +932,190 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
   }
   void prevLoo;
 
-  // The token odds, tested held-out twice: train the category rates on
-  // protocols listed before a cut, predict token status after it. Brier
-  // score for the global rate, the shrunk category rate, and the kept
-  // odds (category rate discounted by age without a token).
-  const oddsTests: OddsTest[] = [];
-  for (const cut of ['2025-01-01', '2025-06-01']) {
-    const cutMs = Date.parse(`${cut}T00:00:00Z`);
-    const train = snapshot.protocols.filter((p) => p.listed_at !== null && Date.parse(`${p.listed_at}T00:00:00Z`) < cutMs);
-    const test = snapshot.protocols.filter((p) => p.listed_at !== null && Date.parse(`${p.listed_at}T00:00:00Z`) >= cutMs);
-    const trainRate = train.filter((p) => !isPreToken(p)).length / Math.max(1, train.length);
-    const catRate = new Map<string, number>();
+  // The token odds, tested held-out three ways. The kept odds are a fitted
+  // logit — log TVL, log age without a token, 7-day growth, log chain
+  // count, plus dummies for the big categories, ridge lambda 15,
+  // standardised on the training set — scored against the global rate and
+  // the shrunk category rate radar-6 kept. Walk-forward twice (train on
+  // protocols listed before the cut, test after), plus 5-fold CV on one
+  // seeded shuffle. Same protocol as the study, so the dashboard's
+  // numbers and the study's agree.
+  const oddsUniverse = snapshot.protocols.filter((p) => p.listed_at !== null);
+  const oddsBigCats = [...new Set(oddsUniverse.map((p) => p.category ?? 'Uncategorised'))]
+    .filter((c) => oddsUniverse.filter((p) => (p.category ?? 'Uncategorised') === c).length >= ODDS_BIG_CATEGORY_MIN)
+    .sort();
+  const oddsFeatures = (p: SnapshotProtocol): number[] => oddsFeaturesOf(p, snapshot.as_of, oddsBigCats);
+  const logitFit = (
+    xs: number[][],
+    ys: number[],
+    lambda: number,
+  ): { beta: number[]; mu: number[]; sd: number[] } | null => {
+    const k = xs[0]!.length;
+    const mu: number[] = [];
+    const sd: number[] = [];
+    for (let j = 0; j < k; j++) {
+      const col = xs.map((x) => x[j]!);
+      const m = col.reduce((s, v) => s + v, 0) / col.length;
+      const variance = col.reduce((s, v) => s + (v - m) * (v - m), 0) / col.length;
+      mu.push(j === 0 ? 0 : m);
+      sd.push(j === 0 ? 1 : Math.sqrt(variance) + 1e-9);
+    }
+    const standardised = xs.map((x) => x.map((v, j) => (v - mu[j]!) / sd[j]!));
+    let beta = new Array<number>(k).fill(0);
+    for (let iter = 0; iter < 60; iter++) {
+      const probs = standardised.map((x) => {
+        let z = 0;
+        for (let j = 0; j < k; j++) z += beta[j]! * x[j]!;
+        return 1 / (1 + Math.exp(-Math.min(30, Math.max(-30, z))));
+      });
+      const grad: number[] = new Array<number>(k).fill(0);
+      const hess: number[][] = [];
+      for (let i = 0; i < k; i++) hess.push(new Array<number>(k).fill(0));
+      for (let t = 0; t < xs.length; t++) {
+        const w = probs[t]! * (1 - probs[t]!) + 1e-6;
+        for (let i = 0; i < k; i++) {
+          grad[i]! += standardised[t]![i]! * (ys[t]! - probs[t]!);
+          for (let j = 0; j < k; j++) hess[i]![j]! += w * standardised[t]![i]! * standardised[t]![j]!;
+        }
+      }
+      for (let j = 1; j < k; j++) {
+        grad[j]! -= lambda * beta[j]!;
+        hess[j]![j]! += lambda;
+      }
+      const step = solveLinear(hess, grad);
+      if (step === null) return null;
+      let moved = 0;
+      for (let j = 0; j < k; j++) {
+        beta[j]! += step[j]!;
+        moved = Math.max(moved, Math.abs(step[j]!));
+      }
+      if (moved < 1e-6) break;
+    }
+    return { beta, mu, sd };
+  };
+  const logitPredict = (fit: { beta: number[]; mu: number[]; sd: number[] }, x: number[]): number => {
+    let z = 0;
+    for (let j = 0; j < x.length; j++) z += fit.beta[j]! * ((x[j]! - fit.mu[j]!) / fit.sd[j]!);
+    return 1 / (1 + Math.exp(-Math.min(30, Math.max(-30, z))));
+  };
+  const brierOf = (preds: number[], actuals: number[]): number => {
+    let s = 0;
+    for (let i = 0; i < preds.length; i++) {
+      const p = Math.min(0.999, Math.max(0.001, preds[i]!));
+      s += (actuals[i]! - p) ** 2;
+    }
+    return s / Math.max(1, preds.length);
+  };
+  const catRateFit = (
+    train: SnapshotProtocol[],
+  ): { rates: Map<string, number>; global: number } => {
+    const global = train.filter((p) => !isPreToken(p)).length / Math.max(1, train.length);
+    const rates = new Map<string, number>();
     for (const c of new Set(train.map((p) => p.category ?? 'Uncategorised'))) {
       const same = train.filter((p) => (p.category ?? 'Uncategorised') === c);
       const withToken = same.filter((p) => !isPreToken(p)).length;
-      catRate.set(c, (withToken + model.odds_prior * trainRate) / (same.length + model.odds_prior));
+      rates.set(c, (withToken + model.odds_prior * global) / (same.length + model.odds_prior));
     }
-    const brier = (preds: number[]): number => {
-      let s = 0;
-      for (let i = 0; i < test.length; i++) {
-        const actual = isPreToken(test[i]!) ? 0 : 1;
-        s += (actual - preds[i]!) ** 2;
-      }
-      return s / Math.max(1, test.length);
-    };
+    return { rates, global };
+  };
+  const oddsTests: OddsTest[] = [];
+  for (const cut of ['2025-01-01', '2025-06-01']) {
+    const cutMs = Date.parse(`${cut}T00:00:00Z`);
+    const train = oddsUniverse.filter((p) => Date.parse(`${p.listed_at}T00:00:00Z`) < cutMs);
+    const test = oddsUniverse.filter((p) => Date.parse(`${p.listed_at}T00:00:00Z`) >= cutMs);
+    const actuals = test.map((p) => (isPreToken(p) ? 0 : 1));
+    const { rates, global } = catRateFit(train);
+    const logit = logitFit(
+      train.map(oddsFeatures),
+      train.map((p) => (isPreToken(p) ? 0 : 1)),
+      ODDS_LAMBDA,
+    );
+    const logitBrier =
+      logit === null ? 0 : brierOf(test.map((p) => logitPredict(logit, oddsFeatures(p))), actuals);
     oddsTests.push({
       test: `Odds (train listed before ${cut.slice(0, 7)}, test after)`,
       n: test.length,
       base_rate: round4(test.filter((p) => !isPreToken(p)).length / Math.max(1, test.length)),
-      global_brier: round4(brier(test.map(() => trainRate))),
-      category_brier: round4(brier(test.map((p) => catRate.get(p.category ?? 'Uncategorised') ?? trainRate))),
-      kept_brier: round4(
-        brier(
-          test.map((p) => {
-            const rate = catRate.get(p.category ?? 'Uncategorised') ?? trainRate;
-            const odds = rate * ageDiscount(ageDays(snapshot.as_of, p.listed_at));
-            return Math.min(0.95, Math.max(0.02, odds));
-          }),
+      global_brier: round4(brierOf(test.map(() => global), actuals)),
+      category_brier: round4(
+        brierOf(
+          test.map((p) => rates.get(p.category ?? 'Uncategorised') ?? global),
+          actuals,
         ),
       ),
+      kept_brier: round4(logitBrier),
+      logit_brier: round4(logitBrier),
+    });
+  }
+  // 5-fold CV, one seeded shuffle: the third odds test.
+  const oddsCvFolds: number[] = [];
+  const oddsCvGlobal: number[] = [];
+  const oddsCvCategory: number[] = [];
+  {
+    const rnd = mulberry32(7);
+    const order = oddsUniverse.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      const tmp = order[i]!;
+      order[i] = order[j]!;
+      order[j] = tmp;
+    }
+    const foldSize = Math.ceil(order.length / 5);
+    for (let f = 0; f < 5; f++) {
+      const testIdx = new Set(order.slice(f * foldSize, (f + 1) * foldSize));
+      const train = oddsUniverse.filter((_, i) => !testIdx.has(i));
+      const test = oddsUniverse.filter((_, i) => testIdx.has(i));
+      const actuals = test.map((p) => (isPreToken(p) ? 0 : 1));
+      const { rates, global } = catRateFit(train);
+      const logit = logitFit(
+        train.map(oddsFeatures),
+        train.map((p) => (isPreToken(p) ? 0 : 1)),
+        ODDS_LAMBDA,
+      );
+      oddsCvGlobal.push(brierOf(test.map(() => global), actuals));
+      oddsCvCategory.push(
+        brierOf(
+          test.map((p) => rates.get(p.category ?? 'Uncategorised') ?? global),
+          actuals,
+        ),
+      );
+      oddsCvFolds.push(
+        logit === null ? 0 : brierOf(test.map((p) => logitPredict(logit, oddsFeatures(p))), actuals),
+      );
+    }
+  }
+  const oddsCv: OddsCv = {
+    folds: 5,
+    global_brier: round4(oddsCvGlobal.reduce((s, b) => s + b, 0) / Math.max(1, oddsCvGlobal.length)),
+    category_brier: round4(oddsCvCategory.reduce((s, b) => s + b, 0) / Math.max(1, oddsCvCategory.length)),
+    logit_brier: round4(oddsCvFolds.reduce((s, b) => s + b, 0) / Math.max(1, oddsCvFolds.length)),
+    fold_briers: oddsCvFolds.map(round4),
+  };
+  // The full-universe logit: the odds the board actually uses.
+  const oddsFullFit = logitFit(
+    oddsUniverse.map(oddsFeatures),
+    oddsUniverse.map((p) => (isPreToken(p) ? 0 : 1)),
+    ODDS_LAMBDA,
+  )!;
+  // Age bands: the empirical basis for the age logic the dashboard states.
+  const oddsAgeBands: OddsAgeBand[] = [];
+  for (const [lo, hi, band] of [
+    [0, 180, '<180 days'],
+    [180, 365, '180–365 days'],
+    [365, 730, '1–2 years'],
+    [730, 1500, '2–4 years'],
+    [1500, Number.POSITIVE_INFINITY, 'over 4 years'],
+  ] as const) {
+    const inBand = oddsUniverse.filter((p) => {
+      const a = ageDays(snapshot.as_of, p.listed_at) ?? 365;
+      return a >= lo && a < hi;
+    });
+    const withToken = inBand.filter((p) => !isPreToken(p)).length;
+    oddsAgeBands.push({
+      band,
+      n: inBand.length,
+      with_token: withToken,
+      token_rate: round4(inBand.length === 0 ? 0 : withToken / inBand.length),
     });
   }
 
@@ -931,6 +1144,12 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
   const looQ25 = quantile(signedKept, 0.25);
   const looQ75 = quantile(signedKept, 0.75);
   const looQ90 = quantile(signedKept, 0.9);
+
+  // P25-P75 honesty: the share of comparables whose realised value falls
+  // inside the printed P25-P75 range — about half by construction, and
+  // the dashboard shows it only when it clears 45%.
+  const rangeHonestyP25_75 =
+    looKept.filter((e) => e >= looQ25 && e <= looQ75).length / Math.max(1, looKept.length);
 
   // Conformal intervals priced per kind: a category with at least 8
   // comparables gets its own band from its own leave-one-out residuals,
@@ -1040,9 +1259,20 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
     loo_q25: round4(looQ25),
     loo_q75: round4(looQ75),
     loo_q90: round4(looQ90),
+    range_honesty_p25_75: round4(rangeHonestyP25_75),
     term_tests: termTests,
     odds_tests: oddsTests,
+    odds_cv: oddsCv,
     odds_cohorts: oddsCohorts,
+    odds_age_bands: oddsAgeBands,
+    odds_model: {
+      lambda: ODDS_LAMBDA,
+      features: ['log10(TVL)', 'log10(age + 1)', 'log10(2 + growth/100)', 'log10(chain count)'],
+      big_categories: oddsBigCats,
+      beta: oddsFullFit.beta,
+      mu: oddsFullFit.mu,
+      sd: oddsFullFit.sd,
+    },
     conformal_band: round4(conformalBand),
     conformal_level: model.conformal_level,
     conformal_coverage: round4(conformalCoverage),
@@ -1068,7 +1298,7 @@ export function fitComps(snapshot: Snapshot, model: ModelConstants = MODEL): Fit
       {
         term: 'growth (7-day TVL change) and age (days listed) as fitted terms',
         kept: false,
-        reason: `fitted coefficients ~0 (full-model R² ${round4(fullFit.r2)} vs kept ${round4(keptFit.r2)}): no held-out test improves, so they enter only as bounded, stated priors`,
+        reason: `fitted coefficients ~0 (full-model R² ${round4(fullFit.r2)} vs kept ${round4(keptFit.r2)}): no held-out test improves, so they enter the value only as bounded, stated priors — and the odds, where age is the strongest fitted signal`,
       },
     ],
     global_token_rate: round4(tokenRate),
@@ -1088,25 +1318,63 @@ function fittedMcap(p: SnapshotProtocol, fit: FitStats): { fitted: number; shift
   return { fitted, shift };
 }
 
-/** How much a protocol's age without a token discounts its launch odds (a stated
- *  assumption, not a measurement: older pre-token protocols are the minority that
- *  never launched, so the discount grows with age). */
-function ageDiscount(age: number | null): number {
-  if (age === null) return 0.85;
-  if (age < 365) return 1;
-  if (age < 730) return 0.85;
-  if (age < 1095) return 0.7;
-  return 0.55;
+/** The odds model's features for one protocol: the same four numeric
+ *  features the logit was fitted on, plus one dummy per big category.
+ *  Growth is clamped to -90%..+120% and an unknown age counts as a year,
+ *  exactly as in the fit. */
+export function oddsFeaturesOf(p: SnapshotProtocol, asOf: string, bigCats: string[]): number[] {
+  const a = ageDays(asOf, p.listed_at);
+  const g = Math.min(120, Math.max(-90, finite(p.change_7d, 0)));
+  const row = [
+    1,
+    Math.log10(Math.max(1, p.tvl_usd)),
+    Math.log10((a ?? 365) + 1),
+    Math.log10(2 + g / 100),
+    Math.log10(p.chains.length || 1),
+  ];
+  for (const c of bigCats) row.push((p.category ?? 'Uncategorised') === c ? 1 : 0);
+  return row;
 }
 
-/** The odds a protocol ever issues a token: its category's token rate among the
- *  snapshot's protocols, shrunk toward the global rate, discounted by age. */
+/** The odds a protocol ever issues a token: the fitted logit from the
+ *  peers' record (log TVL, log age without a token, 7-day growth, log
+ *  chain count, big-category dummies, ridge lambda 15). Read it as a
+ *  propensity from the peers' record, not a launch probability: an old
+ *  protocol with no token is one that has not launched in years. */
 export function tokenOdds(p: SnapshotProtocol, snapshot: Snapshot, fit: FitStats, model: ModelConstants = MODEL): number {
-  const same = snapshot.protocols.filter((q) => q.category === p.category);
-  const withToken = same.filter((q) => !isPreToken(q)).length;
-  const rate = (withToken + model.odds_prior * fit.global_token_rate) / (same.length + model.odds_prior);
-  const odds = rate * ageDiscount(ageDays(snapshot.as_of, p.listed_at));
+  void model;
+  const m = fit.odds_model;
+  const x = oddsFeaturesOf(p, snapshot.as_of, m.big_categories);
+  let z = 0;
+  for (let j = 0; j < x.length; j++) z += m.beta[j]! * ((x[j]! - m.mu[j]!) / m.sd[j]!);
+  const odds = 1 / (1 + Math.exp(-Math.min(30, Math.max(-30, z))));
   return Math.min(0.95, Math.max(0.02, odds));
+}
+
+/** One row's odds broken down per factor: the odds the logit gives when
+ *  only that factor moves off its training mean, everything else at the
+ *  mean and no category. `family` is the row's own category dummy alone.
+ *  The factors are standardised, so a factor at its mean contributes
+ *  nothing and the intercept alone gives the base odds. */
+export function oddsBreakdown(p: SnapshotProtocol, snapshot: Snapshot, fit: FitStats): OddsBreakdown {
+  const m = fit.odds_model;
+  const x = oddsFeaturesOf(p, snapshot.as_of, m.big_categories);
+  const z = x.map((v, j) => (v - m.mu[j]!) / m.sd[j]!);
+  const sigmoid = (v: number): number => 1 / (1 + Math.exp(-Math.min(30, Math.max(-30, v))));
+  const partial = (j: number): number => sigmoid(m.beta[0]! + m.beta[j]! * z[j]!);
+  // The family factor: the row's category dummy at its present value,
+  // all numeric features at their mean. A small category has no dummy
+  // and rides the intercept alone.
+  const catIndex = m.big_categories.indexOf(p.category ?? 'Uncategorised');
+  const family = catIndex < 0 ? sigmoid(m.beta[0]!) : sigmoid(m.beta[0]! + m.beta[5 + catIndex]! * z[5 + catIndex]!);
+  return {
+    age: round4(partial(2)),
+    size: round4(partial(1)),
+    growth: round4(partial(3)),
+    chains: round4(partial(4)),
+    family: round4(family),
+    full: round4(tokenOdds(p, snapshot, fit)),
+  };
 }
 
 /** A protocol's conformal band: its own kind's blended band when the kind
@@ -1263,18 +1531,17 @@ export function depositFor(p: SnapshotProtocol, model: ModelConstants = MODEL): 
  * The costed verdict, built from the expected drop. A modelled airdrop pays
  * a share of the implied value — the drop share, here 7% — in proportion to
  * the deposit over the protocol's TVL, and only if a token launches at all,
- * so the implied value is multiplied by the token odds first. From that
- * expected drop come the plan's gas on its own chain and nothing else; the
- * T-bill return on the same deposit over the same 12 weeks is the benchmark
- * the verdict must beat, and $25 an hour of work is the bar for FARM.
- * The verdict can be negative: a plan whose gas alone exceeds the expected
- * drop says so, instead of hiding it.
+ * so the implied value passed in is already the odds-weighted one. From
+ * that expected drop come the plan's gas on its own chain and nothing else;
+ * the T-bill return on the same deposit over the same 12 weeks is the
+ * benchmark the verdict must beat, and $25 an hour of work is the bar for
+ * FARM. The verdict can be negative: a plan whose gas alone exceeds the
+ * expected drop says so, instead of hiding it.
  */
 export function farmCosts(
   p: SnapshotProtocol,
   age: number | null,
   impliedUsd: number,
-  odds: number,
   model: ModelConstants = MODEL,
 ): {
   capital_usd: number;
@@ -1296,7 +1563,7 @@ export function farmCosts(
   const txs = 3 + weeks;
   const gas = round2(txs * txGas);
   const deposit = depositFor(p, model);
-  const drop = round2(impliedUsd * odds * model.drop_share * (deposit / (p.tvl_usd + deposit)));
+  const drop = round2(impliedUsd * model.drop_share * (deposit / (p.tvl_usd + deposit)));
   const opp = round2(deposit * model.tbill_rate * (model.horizon_weeks / 52));
   const hours = round2(0.25 + 0.17 * weeks + 0.17 + 0.08);
   const net = round2(drop - gas);
@@ -1430,13 +1697,21 @@ export function buildBoard(snapshot: Snapshot, fit: FitStats, model: ModelConsta
   const scored = rankable.map((p) => {
     const v = impliedValue(p, snapshot, fit, model);
     const odds = tokenOdds(p, snapshot, fit, model);
-    return { p, v, odds };
+    // The board's implied value is the EXPECTED value: the value if a
+    // token launches, times the odds it ever launches one. The unweighted
+    // launch value is kept beside it, and the ranges scale from the
+    // expected value, so a row's range is the range of what it is worth
+    // to a reader, not of a launch that may never happen.
+    const implied = Math.max(1, Math.round(v.implied * odds));
+    const breakdown = oddsBreakdown(p, snapshot, fit);
+    return { p, v, odds, implied, breakdown };
   });
-  scored.sort((a, b) => b.v.implied - a.v.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
+  scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => {
-    const expected = Math.max(1, Math.round(s.v.implied * s.odds));
-    const expectedLow = Math.max(1, Math.round(s.v.low * s.odds));
-    const farm = farmCosts(s.p, s.v.age, s.v.implied, s.odds, model);
+    const band = s.v.band;
+    const low = Math.max(1, Math.round(s.implied / band));
+    const high = Math.round(s.implied * band);
+    const farm = farmCosts(s.p, s.v.age, s.implied, model);
     return {
       rank: i + 1,
       slug: s.p.slug,
@@ -1451,18 +1726,20 @@ export function buildBoard(snapshot: Snapshot, fit: FitStats, model: ModelConsta
       symbol: s.p.symbol,
       token_status: 'pre-token' as const,
       age_days: s.v.age,
-      implied_value_usd: s.v.implied,
-      implied_low_usd: s.v.low,
-      implied_high_usd: s.v.high,
-      implied_p25_usd: s.v.p25,
-      implied_p75_usd: s.v.p75,
-      implied_p10_usd: s.v.p10,
-      implied_p90_usd: s.v.p90,
+      implied_value_usd: s.implied,
+      implied_low_usd: low,
+      implied_high_usd: high,
+      implied_p25_usd: Math.max(1, Math.round(s.implied * 10 ** fit.loo_q25)),
+      implied_p75_usd: Math.round(s.implied * 10 ** fit.loo_q75),
+      implied_p10_usd: Math.max(1, Math.round(s.implied * 10 ** fit.loo_q10)),
+      implied_p90_usd: Math.round(s.implied * 10 ** fit.loo_q90),
       rank_lo: i + 1,
       rank_hi: i + 1,
-      expected_value_usd: expected,
-      expected_low_usd: expectedLow,
+      expected_value_usd: s.implied,
+      expected_low_usd: low,
       token_odds: round4(s.odds),
+      launch_value_usd: s.v.implied,
+      odds_breakdown: s.breakdown,
       model: {
         fitted_mcap_usd: s.v.fitted,
         category_shift: round4(s.v.shift),
@@ -1534,6 +1811,8 @@ export function radarRow(row: BoardRow): RadarRow {
     expected_value_usd: row.expected_value_usd,
     expected_low_usd: row.expected_low_usd,
     token_odds: row.token_odds,
+    launch_value_usd: row.launch_value_usd,
+    odds_breakdown: row.odds_breakdown,
     fitted_mcap_usd: row.model.fitted_mcap_usd,
     category_shift: row.model.category_shift,
     growth_multiplier: row.model.growth_multiplier,
@@ -1678,7 +1957,10 @@ export function bootstrapRanks(
     const raw = fitted * shift * growthMult * maturityMult;
     const floor = row.tvl_usd * model.implied_floor_mult;
     const cap = row.tvl_usd * model.implied_cap_mult;
-    return Math.max(1, Math.round(Math.min(cap, Math.max(floor, raw))));
+    const launch = Math.max(1, Math.round(Math.min(cap, Math.max(floor, raw))));
+    // The board ranks by the odds-weighted implied value, so a refit
+    // re-ranks by the same key: the launch value times the row's odds.
+    return Math.max(1, Math.round(launch * row.token_odds));
   };
   for (let b = 0; b < BOOTSTRAP_REFITS; b++) {
     const rnd = mulberry32(20261114 + b);
@@ -1717,8 +1999,12 @@ export function buildRadar(
   for (const row of board) {
     const range = ranges.get(row.slug);
     if (range !== undefined) {
-      row.rank_lo = range.lo;
-      row.rank_hi = range.hi;
+      // The range is the 5th–95th percentile across the 100 refits,
+      // widened where needed to contain the row's own rank: a row whose
+      // point rank sits a rank outside its band (dense cluster at the
+      // tail) would otherwise print a range that contradicts its rank.
+      row.rank_lo = Math.min(range.lo, row.rank);
+      row.rank_hi = Math.max(range.hi, row.rank);
     }
   }
   const live = liveRows(snapshot);

@@ -1,17 +1,20 @@
 // Token Radar's program (Node 22, standard library only).
 //
 // Reads the sealed snapshot from /input/snapshot.json (or --input <file|dir>),
-// scores every pre-token protocol with the radar-6 model in lib/model.ts
-// (median L1 fit, lambda 7; share-based farm economics), writes the ranked
-// board to /output/board.json, and copies this repository's dashboard/ and
+// scores every pre-token protocol with the radar-7 model in lib/model.ts
+// (median L1 fit, lambda 7; fitted logit launch odds, ridge lambda 15;
+// share-based farm economics), writes the ranked board to
+// /output/board.json, and copies this repository's dashboard/ and
 // screenshots/ to /output. Last, it writes /output/dossier.json, the summary
 // the judge reads, with the vendored make.fun library.
 //
-// The dashboard is a static page, no framework and no network:
-// dashboard/index.html, dashboard/app.css and dashboard/app.js read
-// /output/data.js, which this program writes from the same board. The page
-// recomputes each row's implied value and farm net from the same arithmetic
-// this program runs, so the page and board.json agree.
+// The board ranks by the odds-weighted implied value: the value if a token
+// launches, times the fitted odds it ever launches one. The dashboard is a
+// static page, no framework and no network: dashboard/index.html,
+// dashboard/app.css and dashboard/app.js read /output/data.js, which this
+// program writes from the same board. The page recomputes each row's implied
+// value and farm net from the same arithmetic this program runs, so the page
+// and board.json agree.
 //
 // The program is deterministic: same snapshot in, same bytes out. It sorts
 // every list with a slug tie-break, draws every shuffle and bootstrap
@@ -97,10 +100,22 @@ const wf = fit.walk_forward.map((w) => `${w.test.includes('2025-01') ? 'Jan' : '
 const lanes = radar.lanes.map((l) => `${l.name} ${l.total} (${l.farmable} farmable)`).join(', ');
 const calib = fit.calibration.map((c) => `${c.category} ${c.actual_inside}/${c.actual_total}`).join(', ');
 const fc = radar.farm_counts;
+const odds = fit.odds_tests;
+const oddsLine =
+  `odds Brier WF Jan ${odds[0]!.kept_brier} (global ${odds[0]!.global_brier}, category ${odds[0]!.category_brier}), ` +
+  `WF Jun ${odds[1]!.kept_brier} (global ${odds[1]!.global_brier}, category ${odds[1]!.category_brier}), ` +
+  `5-fold CV ${fit.odds_cv.logit_brier} (global ${fit.odds_cv.global_brier}, category ${fit.odds_cv.category_brier})`;
+const farmRows = board.filter((r) => r.farm.verdict === 'FARM').map((r) => r.farm.verdict_usd_per_hour).sort((a, b) => a - b);
+const totalImplied = board.reduce((s, r) => s + r.implied_value_usd, 0);
+const totalLaunch = board.reduce((s, r) => s + r.launch_value_usd, 0);
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside, ${radar.excluded_size} excluded with reasons)\n` +
     `token radar: lanes — ${lanes}\n` +
-    `token radar: farm verdicts — FARM ${fc.farm}, MARGINAL ${fc.marginal}, SKIP ${fc.skip} (drop 7% of expected value, shared by deposit/TVL, minus gas and the T-bill return)\n` +
+    `token radar: ${oddsLine}\n` +
+    `token radar: range honesty P25-P75 ${Math.round(fit.range_honesty_p25_75 * 100)}% of comps inside the printed band\n` +
+    `token radar: farm verdicts — FARM ${fc.farm}, MARGINAL ${fc.marginal}, SKIP ${fc.skip} (drop 7% of expected value, shared by deposit/TVL, minus gas and the T-bill return)` +
+    `${farmRows.length ? `; FARM $/h median $${farmRows[Math.floor(farmRows.length / 2)]}, max $${farmRows[farmRows.length - 1]}` : ''}\n` +
+    `token radar: total implied value $${totalImplied.toLocaleString('en-US')} (value if launched $${totalLaunch.toLocaleString('en-US')})\n` +
     `token radar: range honesty (predicted 80% vs actual inside) — ${calib}\n` +
     `token radar: category calibration — ${fit.category_calibration.map((c) => `${c.category} x${c.calibration_ratio}`).join(', ')}\n` +
     `token radar: comps fit n=${fit.comps_n} R2=${fit.r_squared} median error x${fit.median_error_multiple} (walk-forward ${wf}, LOO x${fit.loo_median_error_multiple}, ten-fold x${fit.ten_fold_median_error_multiple}, conformal band x${fit.conformal_band}, kind bands ${fit.kind_bands.length})\n` +

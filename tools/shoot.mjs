@@ -62,6 +62,34 @@ try {
     await page.screenshot({ path, type: 'jpeg', quality: 88 });
     const size = statSync(path).size;
     console.log(`${scene.name}: ${(size / 1024).toFixed(1)} KiB ${size <= 524288 ? 'OK' : 'TOO BIG'}`);
+    if (scene.name.startsWith('1-')) {
+      const rows = await page.evaluate(() => document.querySelectorAll('table.board tbody tr').length);
+      const scatter = await page.evaluate(() => document.querySelectorAll('.scatter svg circle').length);
+      const rail = await page.evaluate(() => document.querySelectorAll('.rail .rp').length);
+      const controls = await page.evaluate(() => ({
+        horizon: !!document.querySelector('[data-horizon]'),
+        plan: !!document.querySelector('[data-plan]'),
+        reset: !!document.querySelector('[data-reset]'),
+        csv: !!document.querySelector('[data-export="csv"]'),
+        json: !!document.querySelector('[data-export="json"]'),
+      }));
+      console.log(`cover rows shown: ${rows} (want 13), scatter dots: ${scatter}, rail panels: ${rail}, controls: ${JSON.stringify(controls)}`);
+      const csv = await page.evaluate(() => window.__radarExport('csv'));
+      const json = await page.evaluate(() => window.__radarExport('json'));
+      const csvRows = csv.trim().split('\n').length - 1;
+      const jsonRows = JSON.parse(json).length;
+      console.log(`export CSV rows: ${csvRows}, JSON rows: ${jsonRows} (want 198 each); CSV header: ${csv.split('\n')[0].slice(0, 60)}`);
+      if (rows !== 13 || scatter !== 198 || rail !== 2 || csvRows !== 198 || jsonRows !== 198) {
+        console.log('COVER CHECK FAILED');
+        process.exitCode = 1;
+      }
+      const checks = await page.evaluate(() => document.body.textContent.includes('launch values 198/198') && document.body.textContent.includes('farm nets 198/198'));
+      console.log(`cover live checks agree: ${checks}`);
+      if (!checks) process.exitCode = 1;
+      const visibleRows = await page.evaluate(() => [...document.querySelectorAll('table.board tbody tr')].filter((tr) => tr.getBoundingClientRect().bottom <= 1440).length);
+      console.log(`cover rows visible in the 1440px shot: ${visibleRows} (want 13)`);
+      if (visibleRows !== 13) process.exitCode = 1;
+    }
     if (scene.name.startsWith('2-')) {
       const shown = await page.evaluate(() => [...document.querySelectorAll('ol.plan li')].map((li) => li.textContent.replace(/\s+/g, ' ').trim()));
       const expected = detailRow.farm_steps.map((s, i) => `Step ${i + 1}: ${s}`);
@@ -73,6 +101,9 @@ try {
       }
       const agrees = await page.evaluate(() => document.body.textContent.includes('agrees with board.json'));
       console.log(`detail implied value agrees with board.json: ${agrees}`);
+      const odds = await page.evaluate(() => document.body.textContent.includes('broken down per factor') && document.body.textContent.includes('Fees covered above token odds of') && document.body.textContent.includes('Drop if a token does launch'));
+      console.log(`detail odds breakdown + farm box lines present: ${odds}`);
+      if (!odds) process.exitCode = 1;
     }
     if (scene.name.startsWith('3-')) {
       const rows = await page.evaluate(() => document.querySelectorAll('table.board tbody tr').length);
